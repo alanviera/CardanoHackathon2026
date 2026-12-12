@@ -537,4 +537,107 @@ const PRINCIPAL = 10_000_000n;
     expect(lovelaceOf(remainderUtxos[0]!)).toBe(PRINCIPAL - CLAIM);
     expect(remainderUtxos[0]!.output.amount).toHaveLength(1); // lovelace only
   }, 600_000);
+
+  // MutualSettle (spec US 7): A and B close the agreement of their own accord
+  // with a split both co-sign — no certifiers, no deadline, no third party.
+  // Fund 10 ADA, then settle an asymmetric split (3 ADA to B, 7 ADA to A). The
+  // asymmetry would catch a swapped payout/refund address; B and A start empty
+  // and never pay, so the exact-balance assertions are non-vacuous.
+  it("funds an agreement, then closes it by mutual settlement with an agreed split", async () => {
+    const provider = new YaciProvider(indexerUrl, adminUrl);
+
+    const payer = await newWallet(provider);
+    const beneficiary = await newWallet(provider);
+    const depositor = await newWallet(provider);
+
+    const payerAddress = await payer.getChangeAddress();
+    const payoutAddress = await beneficiary.getChangeAddress(); // B's share
+    const refundAddress = await depositor.getChangeAddress(); // A's remainder
+
+    await provider.addressTopup(payerAddress, "10"); // collateral
+    await provider.addressTopup(payerAddress, "10000");
+    await provider.addressTopup(payerAddress, "10000");
+    await poll(
+      () => provider.fetchAddressUTxOs(payerAddress),
+      (utxos) => utxos.length >= 3,
+    );
+
+    const network = await resolveNetwork(
+      {
+        network: "preview",
+        networkId: 0,
+        provider: { kind: "yaci", url: indexerUrl, adminUrl },
+        mnemonic: ["unused"],
+      },
+      provider,
+    );
+    const settingsInput = { provider, wallet: payer, network };
+
+    const launch = await launchSettings({ ...settingsInput, applyDelay: 0 });
+    await waitForTx(provider, await signAndSubmit(launch.built));
+    const settings = new ProtocolSettings({ ...settingsInput, deployment: launch.deployment });
+    expect(await settings.read()).toEqual({ paused: false, pending: null });
+
+    const contract = new GarantiaContract({ provider, network, wallet: payer, settings: settings.ref });
+
+    // FUND 10 ADA. The deadlines are irrelevant to MutualSettle (it has no time
+    // check); set a far claim deadline so nothing else could fire.
+    const SETTLE_B = 3_000_000n; // 3 ADA to B, 7 ADA back to A.
+    const fundNow = await chainTime(provider);
+    const claimDeadline = fundNow + 3_600_000;
+    const terms: AgreementTerms = {
+      version: 1,
+      agreementId: "5e771e5e771e5e771e5e771e5e771e5e",
+      termsHash: "",
+      depositorCredential: await pkh(depositor),
+      beneficiaryCredential: await pkh(beneficiary),
+      refundAddress,
+      payoutAddress,
+      asset: ADA,
+      principalUnits: PRINCIPAL,
+      oracleKeys: [await pkh(payer), await pkh(payer), await pkh(payer)],
+      arbiterKey: await pkh(payer),
+      dueAt: claimDeadline,
+      claimDeadline,
+      challengePeriod: 0,
+      resolutionDeadline: 0,
+    };
+
+    const { built: fundTx, agreement } = await contract.fund(terms);
+    const fundHash = await signAndSubmit(fundTx);
+    await waitForTx(provider, fundHash);
+    console.log(`fund tx:    ${fundHash}`);
+
+    const funded = await poll(
+      () => contract.getStateUtxo(agreement),
+      (u) => u !== undefined,
+    );
+    expect(lovelaceOf(funded!)).toBe(PRINCIPAL);
+
+    // MUTUAL SETTLE: A and B co-sign the 3/7 split, then the payer pays the fee.
+    const settleTx = await contract.mutualSettle(agreement, SETTLE_B);
+    await settleTx.sign({ signers: [beneficiary, depositor] });
+    await settleTx.sign();
+    await settleTx.submit();
+    const settleHash = settleTx.txHash;
+    await waitForTx(provider, settleHash, payoutAddress);
+    console.log(`settle tx:  ${settleHash}`);
+    expect(settleHash).toMatch(/^[0-9a-f]{64}$/);
+
+    // TERMINAL: the state UTxO is gone (NFT burned), B holds exactly its agreed
+    // share and A exactly the remainder — the principal split with no leak.
+    expect(await contract.getStateUtxo(agreement)).toBeUndefined();
+
+    const payoutUtxos = await provider.fetchAddressUTxOs(payoutAddress);
+    expect(payoutUtxos).toHaveLength(1);
+    expect(payoutUtxos[0]!.input.txHash).toBe(settleHash);
+    expect(lovelaceOf(payoutUtxos[0]!)).toBe(SETTLE_B);
+    expect(payoutUtxos[0]!.output.amount).toHaveLength(1); // lovelace only
+
+    const remainderUtxos = await provider.fetchAddressUTxOs(refundAddress);
+    expect(remainderUtxos).toHaveLength(1);
+    expect(remainderUtxos[0]!.input.txHash).toBe(settleHash);
+    expect(lovelaceOf(remainderUtxos[0]!)).toBe(PRINCIPAL - SETTLE_B);
+    expect(remainderUtxos[0]!.output.amount).toHaveLength(1); // lovelace only
+  }, 600_000);
 });

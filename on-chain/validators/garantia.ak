@@ -118,7 +118,12 @@ pub type Datum {
 /// is validated by the state-NFT minting policy, not by the spend, so it is not
 /// a redeemer here.
 pub type Redeemer {
-  MutualSettle
+  /// Close the agreement by mutual agreement: A and B co-sign a split of the
+  /// principal. `to_beneficiary` is the share paid to `payout_address` (B); the
+  /// remainder (`principal_units - to_beneficiary`) goes to `refund_address`
+  /// (A). Both shares are non-negative and together they conserve EXACTLY the
+  /// principal — no skim, no inflation. Burns the state NFT → terminal.
+  MutualSettle { to_beneficiary: Int }
   /// File a claim. The redeemer carries the attested claim — the amount, the
   /// evidence commitment and the per-claim nonce the 2/3 certifier quorum
   /// co-sign (ADR 0002: the attestation IS the transaction body they sign).
@@ -209,8 +214,10 @@ validator garantia(
   }
 
   /// Spend branch. Reads the Settings UTxO as a reference input (ADR 0006) so
-  /// nothing is released while the protocol is paused. Only `ExpireUnclaimed`
-  /// is implemented in V1; every other action stays fail-closed.
+  /// nothing is released while the protocol is paused. `ExpireUnclaimed`,
+  /// `FileClaim`, `FinalizeClaim` and `MutualSettle` are implemented; the
+  /// remaining actions (`Challenge`, `ResolveDispute`, `ExpireDispute`) stay
+  /// fail-closed until later tickets.
   spend(
     datum: Option<Datum>,
     redeemer: Redeemer,
@@ -440,8 +447,83 @@ validator garantia(
           payouts_ok,
         }
       }
-      // Fail-closed: the rest of the lifecycle lands in later tickets.
-      MutualSettle -> False
+      // MutualSettle: A and B close the agreement of their own accord. Both
+      // co-sign (required signers) a non-negative split of EXACTLY the
+      // principal — `to_beneficiary` to `payout_address` (B), the remainder to
+      // `refund_address` (A) — and the state NFT is burned. Terminal (ADR 0001:
+      // the split is the parties', no third party and no application key). Live
+      // states only (FUNDED or CLAIM_PENDING — both parties agreeing is
+      // authoritative); never from a terminal state.
+      MutualSettle { to_beneficiary } -> {
+        expect Some(d) = datum
+        expect Some(own_input) =
+          list.find(tx.inputs, fn(input) { input.output_reference == input_ref })
+        expect Script(own_hash) = own_input.output.address.payment_credential
+        // One agreement per transaction (ADR 0003): exactly one script input, so
+        // a single payout output cannot settle two agreements at once.
+        let script_inputs =
+          list.filter(
+            tx.inputs,
+            fn(input) {
+              when input.output.address.payment_credential is {
+                Script(_) -> True
+                _ -> False
+              }
+            },
+          )
+        // The state NFT this input carries is the one burned.
+        expect [Pair(held_name, 1)] =
+          own_input.output.value |> tokens(own_hash) |> dict.to_pairs()
+        expect [Pair(burned_name, -1)] =
+          tx.mint |> tokens(own_hash) |> dict.to_pairs()
+        // How much of the principal asset lands at an address.
+        let paid_to =
+          fn(addr: Address) {
+            list.foldl(
+              tx.outputs,
+              0,
+              fn(output, acc) {
+                if output.address == addr {
+                  acc + asset_quantity(output.value, d.asset_id)
+                } else {
+                  acc
+                }
+              },
+            )
+          }
+        // The remainder is fixed from the principal, so the split sums to
+        // EXACTLY the principal by construction — no inflation. `to_beneficiary`
+        // and `to_depositor` are each non-negative, so neither party's share is
+        // negative (a negative `to_beneficiary` or one over the principal is
+        // rejected). The beneficiary gets its share, the depositor the
+        // remainder; when both addresses are the same, one output cannot be
+        // counted for both halves — require the single total instead.
+        let to_depositor = d.principal_units - to_beneficiary
+        let signed = fn(k) { list.has(tx.extra_signatories, k) }
+        let payouts_ok =
+          if d.payout_address == d.refund_address {
+            paid_to(d.payout_address) >= d.principal_units
+          } else {
+            paid_to(d.payout_address) >= to_beneficiary && paid_to(
+              d.refund_address,
+            ) >= to_depositor
+          }
+        and {
+          // Nothing is released while the protocol is paused (ADR 0006).
+          !settings.pause_protocol,
+          // Only a live agreement can be settled — never a terminal one.
+          d.state == Funded || d.state == ClaimPending,
+          list.length(script_inputs) == 1,
+          held_name == burned_name,
+          // BOTH parties authorise the split.
+          signed(d.depositor_credential),
+          signed(d.beneficiary_credential),
+          // A non-negative split that conserves the principal (US 20/24).
+          to_beneficiary >= 0,
+          to_depositor >= 0,
+          payouts_ok,
+        }
+      }
       Challenge -> False
       ResolveDispute -> False
       ExpireDispute -> False
@@ -808,14 +890,15 @@ test fail_expire_two_agreements_share_one_refund() fail {
   run_expire(funded_datum(), Transaction { ..tx, inputs: list.push(tx.inputs, second) })
 }
 
-test fail_other_redeemer_still_fail_closed() fail {
-  // A non-expire action must stay rejected in V1.
+test fail_unimplemented_redeemer_still_fail_closed() fail {
+  // A still-unimplemented action (Challenge) must stay rejected: the remaining
+  // lifecycle branches land in later tickets and are fail-closed until then.
   garantia.spend(
     mock_output_reference(0),
     test_settings_policy,
     test_settings_token_name,
     Some(funded_datum()),
-    MutualSettle,
+    Challenge,
     mock_output_reference(5),
     valid_expire_tx(),
   )
@@ -1399,4 +1482,200 @@ test fail_finalize_two_agreements_share_one_tx() fail {
     }
   let tx = valid_finalize_tx()
   run_finalize(finalize_datum(), Transaction { ..tx, inputs: list.push(tx.inputs, second) })
+}
+
+// ---- MutualSettle (spend) ----------------------------------------------------
+
+/// The beneficiary's share in the baseline mutual settlement. The remainder
+/// (`10_000_000 - settle_to_b`) goes to the depositor.
+const settle_to_b: Int = 200
+
+/// A valid MutualSettle: A and B BOTH sign, `settle_to_b` of the principal goes
+/// to the beneficiary and the remainder to the depositor (together exactly the
+/// principal), the state NFT is burned, the protocol is live, one script input.
+fn valid_mutual_settle_tx() -> Transaction {
+  Transaction {
+    ..placeholder,
+    inputs: [state_input()],
+    outputs: [
+      payout(beneficiary_address(), settle_to_b),
+      payout(depositor_address(), 10_000_000 - settle_to_b),
+    ],
+    mint: from_asset(test_policy_id, state_nft_name, -1),
+    extra_signatories: [test_depositor, test_beneficiary],
+  }
+    |> with_settings(False)
+}
+
+fn run_mutual_settle(datum: Datum, to_beneficiary: Int, tx: Transaction) -> Bool {
+  garantia.spend(
+    mock_output_reference(0),
+    test_settings_policy,
+    test_settings_token_name,
+    Some(datum),
+    MutualSettle { to_beneficiary },
+    mock_output_reference(5),
+    tx,
+  )
+}
+
+test success_mutual_settle_splits_principal() {
+  // 200 to B, the remainder to A — a non-negative split conserving the principal.
+  run_mutual_settle(funded_datum(), settle_to_b, valid_mutual_settle_tx())
+}
+
+test success_mutual_settle_full_refund_zero_to_beneficiary() {
+  // A 0-to-B split: the whole principal returns to the depositor. A and B still
+  // both sign — the agreement is closed by mutual agreement.
+  run_mutual_settle(
+    funded_datum(),
+    0,
+    Transaction {
+      ..valid_mutual_settle_tx(),
+      outputs: [payout(depositor_address(), 10_000_000)],
+    },
+  )
+}
+
+test success_mutual_settle_from_claim_pending() {
+  // A pending claim can still be closed by mutual agreement (authoritative).
+  run_mutual_settle(
+    mk_datum(ClaimPending, ada, 10_000_000, 100),
+    settle_to_b,
+    valid_mutual_settle_tx(),
+  )
+}
+
+test fail_mutual_settle_missing_depositor_signature() fail {
+  // Only B signs: A has not authorised the split.
+  run_mutual_settle(
+    funded_datum(),
+    settle_to_b,
+    Transaction { ..valid_mutual_settle_tx(), extra_signatories: [test_beneficiary] },
+  )
+}
+
+test fail_mutual_settle_missing_beneficiary_signature() fail {
+  // Only A signs: B has not authorised the split.
+  run_mutual_settle(
+    funded_datum(),
+    settle_to_b,
+    Transaction { ..valid_mutual_settle_tx(), extra_signatories: [test_depositor] },
+  )
+}
+
+test fail_mutual_settle_skims_principal() fail {
+  // The depositor is underpaid by one unit: the split no longer conserves the
+  // principal, so `payouts_ok` rejects it.
+  run_mutual_settle(
+    funded_datum(),
+    settle_to_b,
+    Transaction {
+      ..valid_mutual_settle_tx(),
+      outputs: [
+        payout(beneficiary_address(), settle_to_b),
+        payout(depositor_address(), 10_000_000 - settle_to_b - 1),
+      ],
+    },
+  )
+}
+
+test fail_mutual_settle_negative_beneficiary_share() fail {
+  // A negative beneficiary share: the depositor is paid `principal + 1` and B
+  // nothing, so ONLY `to_beneficiary >= 0` rejects it.
+  run_mutual_settle(
+    funded_datum(),
+    -1,
+    Transaction {
+      ..valid_mutual_settle_tx(),
+      outputs: [payout(depositor_address(), 10_000_001)],
+    },
+  )
+}
+
+test fail_mutual_settle_inflates_beneficiary_share() fail {
+  // A beneficiary share over the principal: B is paid `principal + 1` and A
+  // nothing, so the remainder is negative and ONLY `to_depositor >= 0` rejects.
+  run_mutual_settle(
+    funded_datum(),
+    10_000_001,
+    Transaction {
+      ..valid_mutual_settle_tx(),
+      outputs: [payout(beneficiary_address(), 10_000_001)],
+    },
+  )
+}
+
+test fail_mutual_settle_without_burning_state_nft() fail {
+  run_mutual_settle(
+    funded_datum(),
+    settle_to_b,
+    Transaction { ..valid_mutual_settle_tx(), mint: zero },
+  )
+}
+
+test fail_mutual_settle_from_terminal_paid_state() fail {
+  // A terminal agreement cannot be re-settled.
+  run_mutual_settle(mk_datum(Paid, ada, 10_000_000, 100), settle_to_b, valid_mutual_settle_tx())
+}
+
+test fail_mutual_settle_from_terminal_refunded_state() fail {
+  run_mutual_settle(mk_datum(Refunded, ada, 10_000_000, 100), settle_to_b, valid_mutual_settle_tx())
+}
+
+test fail_mutual_settle_when_paused() fail {
+  run_mutual_settle(funded_datum(), settle_to_b, valid_mutual_settle_tx() |> with_settings(True))
+}
+
+test mutual_settle_blocked_when_paused_but_allowed_when_unpaused() {
+  // The ContractsLibrary pause switch is the ONLY variable (ADR 0006): the same
+  // signed split, toggled by `pause_protocol` in the Settings reference input.
+  // Paused → the validator's `and {}` returns False (REJECTED); unpaused →
+  // ALLOWED. This pins the toggle a `fail` test alone cannot distinguish from an
+  // incidental crash, mirroring the devnet pause/unpause e2e.
+  !run_mutual_settle(funded_datum(), settle_to_b, valid_mutual_settle_tx() |> with_settings(True)) && run_mutual_settle(
+    funded_datum(),
+    settle_to_b,
+    valid_mutual_settle_tx() |> with_settings(False),
+  )
+}
+
+test fail_mutual_settle_without_settings_reference() fail {
+  // No Settings reference input: `protocol_settings.read` finds none and the
+  // spend fails closed. The A+B signers, the burn and the outputs are all kept,
+  // so the absent reference input is the only difference from the baseline.
+  run_mutual_settle(
+    funded_datum(),
+    settle_to_b,
+    Transaction {
+      ..placeholder,
+      inputs: [state_input()],
+      outputs: [
+        payout(beneficiary_address(), settle_to_b),
+        payout(depositor_address(), 10_000_000 - settle_to_b),
+      ],
+      mint: from_asset(test_policy_id, state_nft_name, -1),
+      extra_signatories: [test_depositor, test_beneficiary],
+    },
+  )
+}
+
+test fail_mutual_settle_two_agreements_share_one_tx() fail {
+  // Two script inputs in one tx (double satisfaction): exactly one is allowed.
+  let second =
+    Input {
+      output_reference: mock_output_reference(6),
+      output: Output {
+        address: address.from_script(test_other_policy_id),
+        value: from_lovelace(10_000_000) |> add(test_other_policy_id, state_nft_name, 1),
+        datum: InlineDatum(funded_datum()),
+        reference_script: None,
+      },
+    }
+  let tx = valid_mutual_settle_tx()
+  run_mutual_settle(
+    funded_datum(),
+    settle_to_b,
+    Transaction { ..tx, inputs: list.push(tx.inputs, second) },
+  )
 }

@@ -18,10 +18,10 @@ The protocol is gated by a contracts-library **Settings** instance: while its
 See [Pause (safety switch)](#pause-safety-switch) below.
 
 **Implemented so far:** `Fund` (mint), `ExpireUnclaimed`, `FileClaim` (2/3
-quorum → CLAIM_PENDING) and `FinalizeClaim` (payout after the challenge window →
-PAID). The remaining lifecycle actions (`MutualSettle`, `Challenge`,
-`ResolveDispute`, `ExpireDispute`) are declared in the redeemer and stay
-fail-closed in the spend validator until later tickets.
+quorum → CLAIM_PENDING), `FinalizeClaim` (payout after the challenge window →
+PAID) and `MutualSettle` (A and B co-sign a split → terminal). The remaining
+lifecycle actions (`Challenge`, `ResolveDispute`, `ExpireDispute`) are declared
+in the redeemer and stay fail-closed in the spend validator until later tickets.
 
 ## Actors
 
@@ -66,9 +66,11 @@ credentials are fixed at funding and never change.
 
 ### Redeemer
 
-Spend: `MutualSettle | FileClaim | Challenge | FinalizeClaim | ResolveDispute |
-ExpireUnclaimed | ExpireDispute`. Mint (`StateMintAction`): `MintState | BurnState`.
-`Fund` is validated by the mint policy, not the spend, so it is not a spend redeemer.
+Spend: `MutualSettle { to_beneficiary } | FileClaim | Challenge | FinalizeClaim
+| ResolveDispute | ExpireUnclaimed | ExpireDispute`. Mint (`StateMintAction`):
+`MintState | BurnState`. `Fund` is validated by the mint policy, not the spend,
+so it is not a spend redeemer. `MutualSettle` carries `to_beneficiary`: the
+beneficiary's agreed share of the principal (the remainder goes to the depositor).
 
 ## Transactions
 
@@ -95,13 +97,33 @@ initialisation is enforced here.
 
 Result: REFUNDED.
 
+### MutualSettle (spend)
+
+A and B close the agreement of their own accord, with a split both co-sign — no
+third party, no certifiers, no deadline (ADR 0001).
+
+| Part    | Content                                                                         |
+|---------|---------------------------------------------------------------------------------|
+| Inputs  | The state UTxO (the only script input in the tx — ADR 0003).                    |
+| Signers | BOTH `depositor_credential` (A) and `beneficiary_credential` (B) (required-signers). |
+| Mint    | `-1` state NFT under the agreement's policy, redeemer `BurnState`.              |
+| Redeemer| `MutualSettle { to_beneficiary }`, with `0 ≤ to_beneficiary ≤ principal_units`. |
+| Outputs | `to_beneficiary` of `asset_id` to `payout_address` (B); the remainder (`principal_units - to_beneficiary`) to `refund_address` (A). Together EXACTLY the principal — no skim, no inflation. |
+| State   | Allowed from a live state (FUNDED or CLAIM_PENDING); never from a terminal one. |
+| Ref.    | The Settings UTxO; the protocol must not be paused.                             |
+
+Result: terminal (PAID/REFUNDED, per the split). The remainder is fixed from the
+principal, so the split conserves it by construction; both shares are
+non-negative. When `payout_address == refund_address`, a single output of the
+whole principal satisfies both halves (no double count).
+
 ## Pause (safety switch)
 
 The mandatory ContractsLibrary integration (ADR 0006). Every **spend** branch
 reads the Settings UTxO as a **reference input** and requires `!pause_protocol`,
 so while the protocol is paused no spend transition proceeds — `ExpireUnclaimed`,
-`FileClaim` and `FinalizeClaim` are all rejected (and so will be the remaining
-payout transitions as they land). `Fund` is a **mint**, not a spend, and is not
+`FileClaim`, `FinalizeClaim` and `MutualSettle` are all rejected (and so will be
+the remaining payout transitions as they land). `Fund` is a **mint**, not a spend, and is not
 gated: pausing freezes the lifecycle of funded agreements, it does not forbid new
 deposits.
 
@@ -122,8 +144,9 @@ deposits.
 > *no spend transition* proceeds while paused. This is intentional and need not
 > change the validator.
 
-**Demonstrated by.** On-chain: the Aiken tests `fail_finalize_when_paused` and
-`finalize_blocked_when_paused_but_allowed_when_unpaused` (and the matching
+**Demonstrated by.** On-chain: the Aiken tests `fail_finalize_when_paused`,
+`finalize_blocked_when_paused_but_allowed_when_unpaused` and
+`mutual_settle_blocked_when_paused_but_allowed_when_unpaused` (and the matching
 `fail_*_when_paused` / `fail_*_without_settings_reference` cases for the other
 spend branches). End-to-end: a Yaci-devnet integration test funds an agreement,
 files a 2/3 claim, **pauses** the protocol and shows `FinalizeClaim` rejected
@@ -148,7 +171,7 @@ with the full principal still locked, then **unpauses** and shows the same
 6. **Asset identity.** `asset_id` keeps both policy id and asset name, so a
    same-named token under another policy id is rejected.
 7. **Pause.** While `pause_protocol` is `true`, no spend transition proceeds
-   (`ExpireUnclaimed`, `FileClaim`, `FinalizeClaim`, …), so no value leaves the
+   (`ExpireUnclaimed`, `FileClaim`, `FinalizeClaim`, `MutualSettle`, …), so no value leaves the
    script address. Each spend reads the Settings UTxO as a reference input and
    fails closed if it is absent (ADR 0006). See [Pause](#pause-safety-switch).
 

@@ -328,6 +328,9 @@ const EXPIRE_UNCLAIMED = mConStr(5, []);
 const FINALIZE_CLAIM = mConStr(3, []);
 const fileClaimRedeemer = (claim: ClaimRecord): Data =>
   mConStr(1, [claim.claimAmount, claim.evidenceCommitment, claim.claimNonce]);
+// MutualSettle = constructor 0, carrying the beneficiary's share of the split.
+const mutualSettleRedeemer = (toBeneficiary: bigint): Data =>
+  mConStr(0, [toBeneficiary]);
 
 export type GarantiaContractInput = {
   /** Reads chain state (UTxOs, protocol parameters, cost models) and submits. */
@@ -614,6 +617,79 @@ export class GarantiaContract {
         // The challenge window must be over: start strictly after
         // claimDeadline + challengePeriod (both immutable agreement parameters).
         validity({ from: claimDeadline + challengePeriod + 1 }),
+      ],
+      { payer: this.wallet },
+    );
+  };
+
+  /**
+   * Build the MUTUAL SETTLE transaction: A and B close the agreement of their
+   * own accord with a split both co-sign. `toBeneficiary` of the principal goes
+   * to `payout_address` (B), the remainder to `refund_address` (A) — together
+   * EXACTLY the principal, no skim and no inflation. Burns the state NFT
+   * (terminal). Allowed from a live state (FUNDED or CLAIM_PENDING), never from
+   * a terminal one.
+   *
+   * The built transaction REQUIRES both the depositor (A) and the beneficiary
+   * (B) as signers — the split is theirs alone, with no third party and no
+   * application key (ADR 0001). Both wallets must sign the returned tx before it
+   * is submitted:
+   *   await built.sign({ signers: [beneficiaryWallet, depositorWallet] });
+   *   await built.sign(); // the payer
+   * `toBeneficiary` is in the asset's minimal units and must be in
+   * `[0, principalUnits]`. A zero-value share skips its output (a 0-to-B full
+   * refund, or a full payout to B). Returns the built, UNSIGNED transaction.
+   */
+  mutualSettle = async (
+    agreement: Agreement,
+    toBeneficiary: bigint,
+  ): Promise<BuiltTx> => {
+    const settingsUtxo = await findSettingsUtxo(this.provider, this.settings);
+    if (settingsUtxo === undefined) {
+      throw new Error(
+        `Settings UTxO not found at ${this.settings.address}. ` +
+          "Launch the Settings instance first (`just settings-init`).",
+      );
+    }
+    const stateUtxo = await this.getStateUtxo(agreement);
+    if (stateUtxo === undefined) {
+      throw new Error("No live state UTxO found at the agreement's script address.");
+    }
+    const { asset, principalUnits, payoutAddress, refundAddress, depositorCredential, beneficiaryCredential } =
+      agreement.terms;
+    const stateNameHex = stringToHex(STATE_TOKEN_NAME);
+
+    const isAda = asset.policyId === "" && asset.assetName === "";
+    const valueOf = (amount: bigint) =>
+      isAda ? { lovelace: amount } : { [asset.policyId + asset.assetName]: amount };
+    const toDepositor = principalUnits - toBeneficiary;
+
+    // Pay the beneficiary its share and the depositor the remainder, burning the
+    // state NFT. Skip a zero-value output (a 0-to-B full refund, or a full
+    // payout to B). No validity interval: mutual settlement has no deadline.
+    return this.builder.build(
+      [
+        spend.plutus({
+          utxo: stateUtxo,
+          script: { code: agreement.garantiaScript, version: LANGUAGE_VERSION },
+          redeemer: { data: mutualSettleRedeemer(toBeneficiary) },
+          label: "agreement",
+        }),
+        mint.plutus({
+          script: { code: agreement.garantiaScript, version: LANGUAGE_VERSION },
+          redeemer: { data: BURN_STATE },
+          assets: { [stateNameHex]: -1n },
+        }),
+        ...(toBeneficiary > 0n
+          ? [output({ address: payoutAddress, value: valueOf(toBeneficiary), label: "payout" })]
+          : []),
+        ...(toDepositor > 0n
+          ? [output({ address: refundAddress, value: valueOf(toDepositor), label: "refund" })]
+          : []),
+        referenceInput({ utxo: settingsUtxo, label: "settings" }),
+        // Both A and B must sign (seen in extra_signatories).
+        guard.pubKey({ keyHash: depositorCredential }),
+        guard.pubKey({ keyHash: beneficiaryCredential }),
       ],
       { payer: this.wallet },
     );
