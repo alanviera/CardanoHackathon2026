@@ -4,6 +4,7 @@ import {
   BuiltTx,
   type Data,
   deserializeAddress,
+  guard,
   IFetcher,
   ISubmitter,
   mConStr,
@@ -120,7 +121,12 @@ export type AgreementTerms = {
   dueAt: number;
   /** Deadline for the beneficiary to file a claim (POSIX ms). */
   claimDeadline: number;
-  /** Window for the depositor to challenge a pending claim (POSIX ms). */
+  /**
+   * Duration (ms) of the depositor's challenge window, measured AFTER
+   * `claimDeadline`. The window is `[claimDeadline, claimDeadline +
+   * challengePeriod]`; FinalizeClaim is allowed only once it is over. Both
+   * anchors are immutable, so a claim cannot shorten it.
+   */
   challengePeriod: number;
   /** Deadline for the arbiter to resolve a dispute (POSIX ms). */
   resolutionDeadline: number;
@@ -219,12 +225,23 @@ function addressData(bech32: string): Data {
   throw new Error(`Address ${bech32} has no payment credential`);
 }
 
+/** The mutable part of a `Datum`: the lifecycle state and the recorded claim. */
+type DatumState = {
+  state: Data;
+  claimAmount: bigint | number;
+  evidenceCommitment: string;
+  claimNonce: string;
+  claimAt: bigint | number;
+};
+
 /**
- * The FUNDED `Datum` as Mesh Plutus data — all 21 fields, in the Aiken field
- * order. In Mesh's `Data`, a byte string is a plain hex string and an integer a
- * plain number/bigint; nested records use `mConStr`, tuples `mTuple`.
+ * An agreement `Datum` as Mesh Plutus data — all 21 fields, in the Aiken field
+ * order. The immutable parameters come from `terms`; `claim` carries the
+ * lifecycle state and claim fields. In Mesh's `Data`, a byte string is a plain
+ * hex string and an integer a plain number/bigint; nested records use `mConStr`,
+ * tuples `mTuple`.
  */
-export function fundedDatumData(terms: AgreementTerms): Data {
+function agreementDatumData(terms: AgreementTerms, claim: DatumState): Data {
   return mConStr0([
     terms.version,
     terms.agreementId,
@@ -242,19 +259,75 @@ export function fundedDatumData(terms: AgreementTerms): Data {
     terms.claimDeadline,
     terms.challengePeriod,
     terms.resolutionDeadline,
-    mConStr0([]), // state = Funded
-    0, // claim_amount
-    terms.evidenceCommitment ?? "",
-    "", // claim_nonce
-    0, // claim_at
+    claim.state,
+    claim.claimAmount,
+    claim.evidenceCommitment,
+    claim.claimNonce,
+    claim.claimAt,
   ]);
 }
 
+/** State constructors: `State` is an enum, so each variant is `Constr n []`. */
+const STATE_FUNDED = mConStr0([]);
+const STATE_CLAIM_PENDING = mConStr1([]);
+
+/** The FUNDED `Datum` as Mesh Plutus data (claim fields empty). */
+export function fundedDatumData(terms: AgreementTerms): Data {
+  return agreementDatumData(terms, {
+    state: STATE_FUNDED,
+    claimAmount: 0,
+    evidenceCommitment: terms.evidenceCommitment ?? "",
+    claimNonce: "",
+    claimAt: 0,
+  });
+}
+
+/** The attested claim recorded in a CLAIM_PENDING agreement. */
+export type ClaimRecord = {
+  /** The amount claimed, in the asset's minimal units. */
+  claimAmount: bigint;
+  /** Commitment to the private evidence bundle (hex). */
+  evidenceCommitment: string;
+  /** Per-claim random nonce (hex), binding the claim to this agreement. */
+  claimNonce: string;
+  /**
+   * Audit stamp of when the claim was filed (POSIX ms), recorded in the datum
+   * and bounded on-chain to `[0, claimDeadline]`. It is NOT the money-relevant
+   * clock: the filing cutoff and the challenge window are both anchored to the
+   * immutable `claimDeadline`. `fileClaim` also uses it as the transaction's
+   * validity upper bound, so pass a value a slot or two below `claimDeadline`.
+   */
+  claimAt: number;
+};
+
+/**
+ * The CLAIM_PENDING `Datum` as Mesh Plutus data: the funded terms with the
+ * attested claim recorded. Mirrors what the validator's FileClaim transition
+ * requires the continuing output to carry.
+ */
+export function claimPendingDatumData(
+  terms: AgreementTerms,
+  claim: ClaimRecord,
+): Data {
+  return agreementDatumData(terms, {
+    state: STATE_CLAIM_PENDING,
+    claimAmount: claim.claimAmount,
+    evidenceCommitment: claim.evidenceCommitment,
+    claimNonce: claim.claimNonce,
+    claimAt: claim.claimAt,
+  });
+}
+
 // Redeemers. StateMintAction: MintState = 0, BurnState = 1. Redeemer:
-// MutualSettle = 0 … ExpireUnclaimed = 5, ExpireDispute = 6.
+// MutualSettle = 0, FileClaim = 1, Challenge = 2, FinalizeClaim = 3,
+// ResolveDispute = 4, ExpireUnclaimed = 5, ExpireDispute = 6. FileClaim carries
+// the attested claim (amount, evidence commitment, nonce) the certifiers co-sign.
 const MINT_STATE = mConStr0([]);
 const BURN_STATE = mConStr1([]);
 const EXPIRE_UNCLAIMED = mConStr(5, []);
+const FINALIZE_CLAIM = mConStr(3, []);
+const fileClaimRedeemer = (claim: ClaimRecord): Data =>
+  mConStr(1, [claim.claimAmount, claim.evidenceCommitment, claim.claimNonce]);
 
 export type GarantiaContractInput = {
   /** Reads chain state (UTxOs, protocol parameters, cost models) and submits. */
@@ -406,6 +479,141 @@ export class GarantiaContract {
         // The validator requires the whole interval to be strictly after the
         // deadline, so the lower bound is `claim_deadline + 1` (ms → slot).
         validity({ from: agreement.terms.claimDeadline + 1 }),
+      ],
+      { payer: this.wallet },
+    );
+  };
+
+  /**
+   * Build the FILE CLAIM transaction: the beneficiary, before `claim_deadline`,
+   * with a 2-of-3 certifier quorum co-signing, files a claim for
+   * `claim.claimAmount`. FUNDED → CLAIM_PENDING: the state UTxO continues with
+   * the state NFT and the untouched principal, recording the attested claim.
+   *
+   * The built transaction REQUIRES the beneficiary and two of the three
+   * `oracleKeys` (`oracleIndices`, default the first two) as signers — the
+   * attestation IS the transaction body they co-sign (ADR 0002). Those wallets
+   * must sign the returned tx before it is submitted:
+   *   `await built.sign({ signers: [beneficiaryWallet, oracle1, oracle2] });`
+   *   `await built.sign();` // the payer
+   * `claim.claimAt` is both the recorded filing stamp and the transaction's
+   * validity upper bound. Because that bound is exclusive and lands up to one
+   * slot past `claimAt`, pass a value a slot or two below `claimDeadline` (the
+   * validator requires the whole interval to end at or before `claimDeadline`).
+   * Returns the built, UNSIGNED transaction.
+   */
+  fileClaim = async (
+    agreement: Agreement,
+    claim: ClaimRecord,
+    oracleIndices: [number, number] = [0, 1],
+  ): Promise<BuiltTx> => {
+    const settingsUtxo = await findSettingsUtxo(this.provider, this.settings);
+    if (settingsUtxo === undefined) {
+      throw new Error(
+        `Settings UTxO not found at ${this.settings.address}. ` +
+          "Launch the Settings instance first (`just settings-init`).",
+      );
+    }
+    const stateUtxo = await this.getStateUtxo(agreement);
+    if (stateUtxo === undefined) {
+      throw new Error("No funded state UTxO found at the agreement's script address.");
+    }
+    const { asset, principalUnits } = agreement.terms;
+
+    // The continuing output keeps the EXACT principal plus the state NFT.
+    const lockedValue =
+      asset.policyId === "" && asset.assetName === ""
+        ? { lovelace: principalUnits, [agreement.stateNftUnit]: 1n }
+        : {
+            [asset.policyId + asset.assetName]: principalUnits,
+            [agreement.stateNftUnit]: 1n,
+          };
+
+    const [i, j] = oracleIndices;
+    return this.builder.build(
+      [
+        spend.plutus({
+          utxo: stateUtxo,
+          script: { code: agreement.garantiaScript, version: LANGUAGE_VERSION },
+          redeemer: { data: fileClaimRedeemer(claim) },
+          label: "agreement",
+        }),
+        output({
+          address: agreement.scriptAddress,
+          value: lockedValue,
+          datum: { type: "inline", data: claimPendingDatumData(agreement.terms, claim) },
+          label: "agreement",
+        }),
+        referenceInput({ utxo: settingsUtxo, label: "settings" }),
+        // The beneficiary and 2 of 3 certifiers must sign (seen in extra_signatories).
+        guard.pubKey({ keyHash: agreement.terms.beneficiaryCredential }),
+        guard.pubKey({ keyHash: agreement.terms.oracleKeys[i] }),
+        guard.pubKey({ keyHash: agreement.terms.oracleKeys[j] }),
+        // Filed at or before the deadline; the upper bound is the recorded claim_at.
+        validity({ until: claim.claimAt }),
+      ],
+      { payer: this.wallet },
+    );
+  };
+
+  /**
+   * Build the FINALIZE CLAIM transaction: once the challenge window is over
+   * (ends at `claimDeadline + challengePeriod`) and the claim was not disputed,
+   * pay `claim.claimAmount` to `payout_address`, the remainder to
+   * `refund_address`, and burn the state NFT (PAID, terminal). The validity
+   * interval starts strictly after the challenge window ends, which is how the
+   * validator reads time (never a frontend clock). Returns the built, UNSIGNED
+   * transaction.
+   */
+  finalizeClaim = async (
+    agreement: Agreement,
+    claim: { claimAmount: bigint },
+  ): Promise<BuiltTx> => {
+    const settingsUtxo = await findSettingsUtxo(this.provider, this.settings);
+    if (settingsUtxo === undefined) {
+      throw new Error(
+        `Settings UTxO not found at ${this.settings.address}. ` +
+          "Launch the Settings instance first (`just settings-init`).",
+      );
+    }
+    const stateUtxo = await this.getStateUtxo(agreement);
+    if (stateUtxo === undefined) {
+      throw new Error("No claim-pending state UTxO found at the agreement's script address.");
+    }
+    const { asset, principalUnits, payoutAddress, refundAddress, claimDeadline, challengePeriod } =
+      agreement.terms;
+    const stateNameHex = stringToHex(STATE_TOKEN_NAME);
+
+    const isAda = asset.policyId === "" && asset.assetName === "";
+    const valueOf = (amount: bigint) =>
+      isAda ? { lovelace: amount } : { [asset.policyId + asset.assetName]: amount };
+    const refundAmount = principalUnits - claim.claimAmount;
+
+    // Pay the beneficiary the claim and the depositor the remainder. Skip a
+    // zero-value output (a boundary claim of 0 or the whole principal).
+    return this.builder.build(
+      [
+        spend.plutus({
+          utxo: stateUtxo,
+          script: { code: agreement.garantiaScript, version: LANGUAGE_VERSION },
+          redeemer: { data: FINALIZE_CLAIM },
+          label: "agreement",
+        }),
+        mint.plutus({
+          script: { code: agreement.garantiaScript, version: LANGUAGE_VERSION },
+          redeemer: { data: BURN_STATE },
+          assets: { [stateNameHex]: -1n },
+        }),
+        ...(claim.claimAmount > 0n
+          ? [output({ address: payoutAddress, value: valueOf(claim.claimAmount), label: "payout" })]
+          : []),
+        ...(refundAmount > 0n
+          ? [output({ address: refundAddress, value: valueOf(refundAmount), label: "refund" })]
+          : []),
+        referenceInput({ utxo: settingsUtxo, label: "settings" }),
+        // The challenge window must be over: start strictly after
+        // claimDeadline + challengePeriod (both immutable agreement parameters).
+        validity({ from: claimDeadline + challengePeriod + 1 }),
       ],
       { payer: this.wallet },
     );

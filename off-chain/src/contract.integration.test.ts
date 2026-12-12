@@ -57,6 +57,25 @@ async function signAndSubmit(built: BuiltTx): Promise<string> {
   return built.txHash;
 }
 
+/** A fresh, initialized mnemonic wallet on the devnet, sharing one provider. */
+async function newWallet(provider: YaciProvider): Promise<MeshWallet> {
+  const brewed = MeshWallet.brew();
+  const words = Array.isArray(brewed) ? brewed : String(brewed).split(" ");
+  const wallet = new MeshWallet({
+    networkId: 0,
+    fetcher: provider,
+    submitter: provider,
+    key: { type: "mnemonic", words },
+  });
+  await wallet.init();
+  return wallet;
+}
+
+/** The payment key hash behind a wallet's change address. */
+async function pkh(wallet: MeshWallet): Promise<string> {
+  return deserializeAddress(await wallet.getChangeAddress()).pubKeyHash;
+}
+
 async function poll<T>(
   fn: () => Promise<T>,
   ok: (v: T) => boolean,
@@ -197,5 +216,138 @@ const PRINCIPAL = 10_000_000n;
     expect(refundUtxos[0]!.input.txHash).toBe(expireHash);
     expect(lovelaceOf(refundUtxos[0]!)).toBe(PRINCIPAL);
     expect(refundUtxos[0]!.output.amount).toHaveLength(1); // lovelace only
+  }, 600_000);
+
+  it("funds, files a 2/3 claim, then pays the beneficiary and refunds the remainder", async () => {
+    const provider = new YaciProvider(indexerUrl, adminUrl);
+
+    // The PAYER funds everything and pays all fees. The BENEFICIARY (B) and the
+    // DEPOSITOR (A) start empty and never pay: B receives the claim payout, A
+    // the remainder, so the exact-balance assertions at the end are
+    // non-vacuous. The three CERTIFIERS never hold funds — they only co-sign.
+    const payer = await newWallet(provider);
+    const beneficiary = await newWallet(provider);
+    const depositor = await newWallet(provider);
+    const oracle0 = await newWallet(provider);
+    const oracle1 = await newWallet(provider);
+    const oracle2 = await newWallet(provider);
+
+    const payerAddress = await payer.getChangeAddress();
+    const payoutAddress = await beneficiary.getChangeAddress();
+    const refundAddress = await depositor.getChangeAddress();
+
+    // Fund the payer: a small UTxO for collateral plus large ones to spend.
+    await provider.addressTopup(payerAddress, "10");
+    await provider.addressTopup(payerAddress, "10000");
+    await provider.addressTopup(payerAddress, "10000");
+    await poll(
+      () => provider.fetchAddressUTxOs(payerAddress),
+      (utxos) => utxos.length >= 3,
+    );
+
+    const network = await resolveNetwork(
+      {
+        network: "preview",
+        networkId: 0,
+        provider: { kind: "yaci", url: indexerUrl, adminUrl },
+        mnemonic: ["unused"],
+      },
+      provider,
+    );
+    const settingsInput = { provider, wallet: payer, network };
+
+    const launch = await launchSettings({ ...settingsInput, applyDelay: 0 });
+    await waitForTx(provider, await signAndSubmit(launch.built));
+    const settings = new ProtocolSettings({ ...settingsInput, deployment: launch.deployment });
+    expect(await settings.read()).toEqual({ paused: false, pending: null });
+
+    const contract = new GarantiaContract({ provider, network, wallet: payer, settings: settings.ref });
+
+    // FUND: 10 ADA, claims close 60s out, a 10s challenge window after that.
+    const CLAIM = 4_000_000n; // a partial claim: 4 ADA to B, 6 ADA back to A.
+    const CHALLENGE_PERIOD = 10_000;
+    const fundNow = await chainTime(provider);
+    const claimDeadline = fundNow + 60_000;
+    const terms: AgreementTerms = {
+      version: 1,
+      agreementId: "c1a1c1a1c1a1c1a1c1a1c1a1c1a1c1a1",
+      termsHash: "",
+      depositorCredential: await pkh(depositor),
+      beneficiaryCredential: await pkh(beneficiary),
+      refundAddress,
+      payoutAddress,
+      asset: ADA,
+      principalUnits: PRINCIPAL,
+      oracleKeys: [await pkh(oracle0), await pkh(oracle1), await pkh(oracle2)],
+      arbiterKey: await pkh(payer),
+      dueAt: claimDeadline,
+      claimDeadline,
+      challengePeriod: CHALLENGE_PERIOD,
+      resolutionDeadline: 0,
+    };
+
+    const { built: fundTx, agreement } = await contract.fund(terms);
+    const fundHash = await signAndSubmit(fundTx);
+    await waitForTx(provider, fundHash);
+    console.log(`fund tx:     ${fundHash}`);
+
+    const funded = await poll(
+      () => contract.getStateUtxo(agreement),
+      (u) => u !== undefined,
+    );
+    expect(lovelaceOf(funded!)).toBe(PRINCIPAL);
+
+    // FILE CLAIM: filed well before the deadline. `claimAt` is both the recorded
+    // filing stamp and the tx's validity upper bound — keep it a couple of slots
+    // below `claimDeadline` so the exclusive upper bound still lands ≤ deadline.
+    const now = await chainTime(provider);
+    const claimAt = Math.floor(Math.min(now + 20_000, claimDeadline - 2_000) / 1000) * 1000;
+    const claim = {
+      claimAmount: CLAIM,
+      evidenceCommitment: "a1b2c3d4e5f6",
+      claimNonce: "0badf00d0badf00d",
+      claimAt,
+    };
+    const fileTx = await contract.fileClaim(agreement, claim, [0, 1]);
+    // Safety net: the validator requires the whole interval to end ≤ deadline.
+    expect(fileTx.validity?.until ?? 0).toBeLessThanOrEqual(claimDeadline);
+    // B and two of the three certifiers co-sign, then the payer.
+    await fileTx.sign({ signers: [beneficiary, oracle0, oracle1] });
+    await fileTx.sign();
+    await fileTx.submit();
+    const fileHash = fileTx.txHash;
+    await waitForTx(provider, fileHash);
+    console.log(`claim tx:    ${fileHash}`);
+
+    // CLAIM_PENDING: the state UTxO still holds the principal and the NFT.
+    const pending = await poll(
+      () => contract.getStateUtxo(agreement),
+      (u) => u !== undefined && u.input.txHash === fileHash,
+    );
+    expect(lovelaceOf(pending!)).toBe(PRINCIPAL);
+
+    // FINALIZE: wait out the challenge window (claimDeadline + challengePeriod).
+    await waitUntil(provider, claimDeadline + CHALLENGE_PERIOD + 2_000);
+    const finalizeTx = await contract.finalizeClaim(agreement, { claimAmount: CLAIM });
+    const finalizeHash = await signAndSubmit(finalizeTx);
+    await waitForTx(provider, finalizeHash, payoutAddress);
+    console.log(`finalize tx: ${finalizeHash}`);
+    expect(finalizeHash).toMatch(/^[0-9a-f]{64}$/);
+
+    // PAID: the state UTxO is gone (NFT burned), the beneficiary holds exactly
+    // the claim, and the depositor holds exactly the remainder — nothing leaked.
+    expect(await contract.getStateUtxo(agreement)).toBeUndefined();
+
+    const payoutUtxos = await provider.fetchAddressUTxOs(payoutAddress);
+    expect(payoutUtxos).toHaveLength(1);
+    expect(payoutUtxos[0]!.input.txHash).toBe(finalizeHash);
+    expect(lovelaceOf(payoutUtxos[0]!)).toBe(CLAIM);
+    expect(payoutUtxos[0]!.output.amount).toHaveLength(1); // lovelace only
+
+    const remainderUtxos = await provider.fetchAddressUTxOs(refundAddress);
+    expect(remainderUtxos).toHaveLength(1);
+    expect(remainderUtxos[0]!.input.txHash).toBe(finalizeHash);
+    expect(lovelaceOf(remainderUtxos[0]!)).toBe(PRINCIPAL - CLAIM);
+    expect(remainderUtxos[0]!.output.amount).toHaveLength(1); // lovelace only
   }, 600_000);
 });

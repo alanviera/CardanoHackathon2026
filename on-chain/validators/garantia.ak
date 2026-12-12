@@ -95,7 +95,10 @@ pub type Datum {
   due_at: Int,
   /// Deadline for the beneficiary to file a claim.
   claim_deadline: Int,
-  /// Window for the depositor to challenge a pending claim.
+  /// Duration (ms) of the depositor's challenge window, measured AFTER
+  /// `claim_deadline`: the window is `[claim_deadline, claim_deadline +
+  /// challenge_period]`. Both anchors are immutable, so a claim cannot shorten
+  /// it. FinalizeClaim is allowed only once it is over.
   challenge_period: Int,
   /// Deadline for the arbiter to resolve a dispute.
   resolution_deadline: Int,
@@ -116,7 +119,13 @@ pub type Datum {
 /// a redeemer here.
 pub type Redeemer {
   MutualSettle
-  FileClaim
+  /// File a claim. The redeemer carries the attested claim — the amount, the
+  /// evidence commitment and the per-claim nonce the 2/3 certifier quorum
+  /// co-sign (ADR 0002: the attestation IS the transaction body they sign).
+  /// The spend binds the continuing datum to exactly these values, so the claim
+  /// recorded on chain (and later paid by FinalizeClaim) is the one attested —
+  /// a signature cannot be stretched to a different amount, evidence or nonce.
+  FileClaim { claim_amount: Int, evidence_commitment: ByteArray, claim_nonce: ByteArray }
   Challenge
   FinalizeClaim
   ResolveDispute
@@ -266,11 +275,174 @@ validator garantia(
           refunded >= d.principal_units,
         }
       }
+      // FileClaim: the beneficiary, before `claim_deadline`, with a 2/3 quorum
+      // of certifiers co-signing (ADR 0002), files a claim for `0 ≤ amount ≤
+      // principal`. FUNDED → CLAIM_PENDING: continue the UTxO with the state
+      // NFT and the untouched principal, recording the attested claim.
+      FileClaim {
+        claim_amount: r_amount,
+        evidence_commitment: r_evidence,
+        claim_nonce: r_nonce,
+      } -> {
+        expect Some(d) = datum
+        // This very input, and the script hash it is locked under (= the state
+        // NFT policy id, since mint and spend share the hash).
+        expect Some(own_input) =
+          list.find(tx.inputs, fn(input) { input.output_reference == input_ref })
+        expect Script(own_hash) = own_input.output.address.payment_credential
+        // One agreement per transaction (ADR 0003): exactly one script input,
+        // so a payout output cannot satisfy two agreements (double satisfaction).
+        let script_inputs =
+          list.filter(
+            tx.inputs,
+            fn(input) {
+              when input.output.address.payment_credential is {
+                Script(_) -> True
+                _ -> False
+              }
+            },
+          )
+        // The state NFT the spent input carries (one token of this policy).
+        expect [Pair(held_name, 1)] =
+          own_input.output.value |> tokens(own_hash) |> dict.to_pairs()
+        // Exactly one continuing output at this script's own address.
+        expect [cont] =
+          list.filter(tx.outputs, fn(output) { is_own_script(output, own_hash) })
+        expect InlineDatum(raw) = cont.datum
+        expect out: Datum = raw
+        // 2/3 quorum over the SAME claim, counting DISTINCT certifier keys: a
+        // duplicate signature, or a duplicated key in `oracle_keys`, never
+        // counts twice (US 11).
+        let (o1, o2, o3) = d.oracle_keys
+        let signed = fn(k) { list.has(tx.extra_signatories, k) }
+        let quorum =
+          ( if signed(o1) { 1 } else { 0 } ) + ( if signed(o2) && o2 != o1 {
+            1
+          } else {
+            0
+          } ) + ( if signed(o3) && o3 != o1 && o3 != o2 { 1 } else { 0 } )
+        // The datum the claim must continue as: the attested claim and
+        // `claim_at` recorded, every immutable parameter preserved. Binding the
+        // recorded claim to the redeemer's attested values is what makes the
+        // certifiers' co-signature mean THIS amount/evidence/nonce, not another.
+        let expected =
+          Datum {
+            ..d,
+            state: ClaimPending,
+            claim_amount: r_amount,
+            evidence_commitment: r_evidence,
+            claim_nonce: r_nonce,
+            claim_at: out.claim_at,
+          }
+        and {
+          // No claim is admitted while the protocol is paused (ADR 0006).
+          !settings.pause_protocol,
+          // Only a live agreement can be claimed.
+          d.state == Funded,
+          list.length(script_inputs) == 1,
+          // The beneficiary authorises their own claim.
+          signed(d.beneficiary_credential),
+          // Quorum of 2 (the protocol fixes the threshold at 2).
+          d.threshold == 2,
+          quorum >= d.threshold,
+          // 0 ≤ claim_amount ≤ principal (US 24): no negative or over-claim.
+          r_amount >= 0,
+          r_amount <= d.principal_units,
+          // Filed at or before `claim_deadline` (US 25): the whole validity
+          // interval ends at or before it (the deadline instant still counts).
+          interval.is_entirely_before(tx.validity_range, d.claim_deadline + 1),
+          // `claim_at` is an audit stamp of the filing time (US 23): a sane
+          // value within the agreement's window. The money-relevant timing (the
+          // filing cutoff above, the challenge window below) is anchored to the
+          // immutable `claim_deadline`, never to this field, so it cannot be used
+          // to shrink the depositor's challenge window.
+          out.claim_at >= 0,
+          out.claim_at <= d.claim_deadline,
+          // The continuing output keeps the SAME state NFT and the EXACT
+          // principal — nothing is skimmed mid-lifecycle (US 20).
+          quantity_of(cont.value, own_hash, held_name) == 1,
+          asset_quantity(cont.value, d.asset_id) == d.principal_units,
+          // The state NFT is neither minted nor burned: it continues.
+          (tx.mint |> tokens(own_hash) |> dict.to_pairs()) == [],
+          // Record EXACTLY the attested claim; preserve every other parameter.
+          out == expected,
+        }
+      }
+      // FinalizeClaim: once the challenge window is over (ends at
+      // `claim_deadline + challenge_period`) and the claim was not disputed, pay
+      // `claim_amount` to the beneficiary and the remainder back to the
+      // depositor, burning the state NFT. Terminal → PAID.
+      FinalizeClaim -> {
+        expect Some(d) = datum
+        expect Some(own_input) =
+          list.find(tx.inputs, fn(input) { input.output_reference == input_ref })
+        expect Script(own_hash) = own_input.output.address.payment_credential
+        // One agreement per transaction (ADR 0003): exactly one script input, so
+        // a single payout output cannot settle two agreements at once.
+        let script_inputs =
+          list.filter(
+            tx.inputs,
+            fn(input) {
+              when input.output.address.payment_credential is {
+                Script(_) -> True
+                _ -> False
+              }
+            },
+          )
+        // The state NFT this input carries is the one burned.
+        expect [Pair(held_name, 1)] =
+          own_input.output.value |> tokens(own_hash) |> dict.to_pairs()
+        expect [Pair(burned_name, -1)] =
+          tx.mint |> tokens(own_hash) |> dict.to_pairs()
+        // How much of the principal asset lands at an address.
+        let paid_to =
+          fn(addr: Address) {
+            list.foldl(
+              tx.outputs,
+              0,
+              fn(output, acc) {
+                if output.address == addr {
+                  acc + asset_quantity(output.value, d.asset_id)
+                } else {
+                  acc
+                }
+              },
+            )
+          }
+        let refund_amount = d.principal_units - d.claim_amount
+        // The beneficiary gets the claim, the depositor the remainder. When both
+        // addresses are the same, one output cannot be counted for both halves:
+        // require the single total instead (closes a double-count leak).
+        let payouts_ok =
+          if d.payout_address == d.refund_address {
+            paid_to(d.payout_address) >= d.principal_units
+          } else {
+            paid_to(d.payout_address) >= d.claim_amount && paid_to(
+              d.refund_address,
+            ) >= refund_amount
+          }
+        and {
+          // No payout is released while the protocol is paused (ADR 0006).
+          !settings.pause_protocol,
+          // Only a pending claim can be finalized — never a Disputed one (its
+          // ordinary payout path is blocked) nor a terminal/funded agreement.
+          d.state == ClaimPending,
+          list.length(script_inputs) == 1,
+          held_name == burned_name,
+          // The challenge window is over (US 13/25): the whole validity interval
+          // is strictly after `claim_deadline + challenge_period`. Both anchors
+          // are immutable, so the window is fixed once the agreement is funded —
+          // the beneficiary can neither shorten it nor rush the payout.
+          interval.is_entirely_after(
+            tx.validity_range,
+            d.claim_deadline + d.challenge_period,
+          ),
+          payouts_ok,
+        }
+      }
       // Fail-closed: the rest of the lifecycle lands in later tickets.
       MutualSettle -> False
-      FileClaim -> False
       Challenge -> False
-      FinalizeClaim -> False
       ResolveDispute -> False
       ExpireDispute -> False
     }
@@ -647,4 +819,571 @@ test fail_other_redeemer_still_fail_closed() fail {
     mock_output_reference(5),
     valid_expire_tx(),
   )
+}
+
+// ---- FileClaim (spend) -------------------------------------------------------
+
+const claim_nonce: ByteArray = "claim-nonce-01"
+
+const evidence: ByteArray = "evidence-commitment-01"
+
+/// The CLAIM_PENDING datum a FileClaim should continue: the FUNDED datum with
+/// the attested claim and `claim_at` recorded, everything else preserved.
+fn claim_pending_datum(claim_amount: Int, claim_at: Int) -> Datum {
+  Datum {
+    ..funded_datum(),
+    state: ClaimPending,
+    claim_amount,
+    evidence_commitment: evidence,
+    claim_nonce,
+    claim_at,
+  }
+}
+
+/// The continuing output of a FileClaim: locked at the script's own address,
+/// still carrying the principal and the state NFT, with the CLAIM_PENDING datum.
+fn claim_output(datum: Datum) -> Output {
+  Output {
+    address: address.from_script(test_policy_id),
+    value: from_lovelace(10_000_000) |> add(test_policy_id, state_nft_name, 1),
+    datum: InlineDatum(datum),
+    reference_script: None,
+  }
+}
+
+/// A FileClaim transaction: it spends the FUNDED state UTxO and continues it as
+/// CLAIM_PENDING, co-signed by `signatories`, within `validity_range`, with the
+/// Settings reference input present and unpaused.
+fn file_claim_tx(
+  out: Output,
+  signatories: List<VerificationKeyHash>,
+  validity_range: interval.Interval,
+) -> Transaction {
+  Transaction {
+    ..placeholder,
+    inputs: [state_input()],
+    outputs: [out],
+    extra_signatories: signatories,
+    validity_range,
+  }
+    |> with_settings(False)
+}
+
+const claim_amount: Int = 4_000_000
+
+const claim_at: Int = 90
+
+fn file_claim_redeemer() -> Redeemer {
+  FileClaim { claim_amount, evidence_commitment: evidence, claim_nonce }
+}
+
+/// B plus two of the three certifiers sign; the claim is recorded as attested.
+fn valid_file_claim_tx() -> Transaction {
+  file_claim_tx(
+    claim_output(claim_pending_datum(claim_amount, claim_at)),
+    [test_beneficiary, test_oracle_1, test_oracle_2],
+    interval.before(claim_at),
+  )
+}
+
+fn run_file_claim(datum: Datum, redeemer: Redeemer, tx: Transaction) -> Bool {
+  garantia.spend(
+    mock_output_reference(0),
+    test_settings_policy,
+    test_settings_token_name,
+    Some(datum),
+    redeemer,
+    mock_output_reference(5),
+    tx,
+  )
+}
+
+test success_file_claim_two_of_three_quorum() {
+  run_file_claim(funded_datum(), file_claim_redeemer(), valid_file_claim_tx())
+}
+
+test success_file_claim_posix_times_and_exclusive_upper_bound() {
+  // Mirrors a real wallet-built tx: POSIX-millisecond deadlines and an EXCLUSIVE
+  // upper validity bound (the ledger's invalid_hereafter), which the inclusive
+  // `interval.before` used by the other tests never exercises.
+  let d =
+    Datum {
+      ..funded_datum(),
+      due_at: 1797060496000,
+      claim_deadline: 1797060496000,
+      challenge_period: 10000,
+    }
+  let out =
+    Datum {
+      ..d,
+      state: ClaimPending,
+      claim_amount: 4_000_000,
+      evidence_commitment: evidence,
+      claim_nonce,
+      claim_at: 1797060458000,
+    }
+  let r = FileClaim { claim_amount: 4_000_000, evidence_commitment: evidence, claim_nonce }
+  let vr =
+    interval.Interval {
+      lower_bound: interval.IntervalBound {
+        bound_type: interval.NegativeInfinity,
+        is_inclusive: True,
+      },
+      upper_bound: interval.IntervalBound {
+        bound_type: interval.Finite(1797060458000),
+        is_inclusive: False,
+      },
+    }
+  run_file_claim(
+    d,
+    r,
+    file_claim_tx(claim_output(out), [test_beneficiary, test_oracle_1, test_oracle_2], vr),
+  )
+}
+
+test success_file_claim_any_two_certifiers() {
+  // A different 2-of-3 pair (o2 + o3) also reaches quorum.
+  run_file_claim(
+    funded_datum(),
+    file_claim_redeemer(),
+    file_claim_tx(
+      claim_output(claim_pending_datum(claim_amount, claim_at)),
+      [test_beneficiary, test_oracle_2, test_oracle_3],
+      interval.before(claim_at),
+    ),
+  )
+}
+
+test success_file_claim_full_principal() {
+  // Claiming the entire principal is in bounds.
+  let r = FileClaim { claim_amount: 10_000_000, evidence_commitment: evidence, claim_nonce }
+  run_file_claim(
+    funded_datum(),
+    r,
+    file_claim_tx(
+      claim_output(claim_pending_datum(10_000_000, claim_at)),
+      [test_beneficiary, test_oracle_1, test_oracle_2],
+      interval.before(claim_at),
+    ),
+  )
+}
+
+test fail_file_claim_single_oracle_signature() fail {
+  // Only one certifier signs: below the 2/3 quorum.
+  run_file_claim(
+    funded_datum(),
+    file_claim_redeemer(),
+    file_claim_tx(
+      claim_output(claim_pending_datum(claim_amount, claim_at)),
+      [test_beneficiary, test_oracle_1],
+      interval.before(claim_at),
+    ),
+  )
+}
+
+test fail_file_claim_duplicate_oracle_signature() fail {
+  // The same certifier signs twice: a duplicate never counts as two (US 11).
+  run_file_claim(
+    funded_datum(),
+    file_claim_redeemer(),
+    file_claim_tx(
+      claim_output(claim_pending_datum(claim_amount, claim_at)),
+      [test_beneficiary, test_oracle_1, test_oracle_1],
+      interval.before(claim_at),
+    ),
+  )
+}
+
+test fail_file_claim_duplicate_oracle_key_not_counted_twice() fail {
+  // Two of the three `oracle_keys` are the same key, and only it signs. Counting
+  // distinct keys, that is a quorum of one — a single signature cannot pass.
+  let d =
+    Datum { ..funded_datum(), oracle_keys: (test_oracle_1, test_oracle_1, test_oracle_3) }
+  let out = Datum { ..claim_pending_datum(claim_amount, claim_at), oracle_keys: (test_oracle_1, test_oracle_1, test_oracle_3) }
+  run_file_claim(
+    d,
+    file_claim_redeemer(),
+    file_claim_tx(claim_output(out), [test_beneficiary, test_oracle_1], interval.before(claim_at)),
+  )
+}
+
+test fail_file_claim_no_beneficiary_signature() fail {
+  // The quorum signs but the beneficiary does not authorise their own claim.
+  run_file_claim(
+    funded_datum(),
+    file_claim_redeemer(),
+    file_claim_tx(
+      claim_output(claim_pending_datum(claim_amount, claim_at)),
+      [test_oracle_1, test_oracle_2],
+      interval.before(claim_at),
+    ),
+  )
+}
+
+test fail_file_claim_recorded_amount_differs_from_attested() fail {
+  // The quorum attested 4 ADA (redeemer) but the datum records 5 ADA — both in
+  // bounds, so only the attestation binding rejects it.
+  run_file_claim(
+    funded_datum(),
+    file_claim_redeemer(),
+    file_claim_tx(
+      claim_output(claim_pending_datum(5_000_000, claim_at)),
+      [test_beneficiary, test_oracle_1, test_oracle_2],
+      interval.before(claim_at),
+    ),
+  )
+}
+
+test fail_file_claim_recorded_evidence_differs_from_attested() fail {
+  let out = Datum { ..claim_pending_datum(claim_amount, claim_at), evidence_commitment: "other-evidence" }
+  run_file_claim(
+    funded_datum(),
+    file_claim_redeemer(),
+    file_claim_tx(claim_output(out), [test_beneficiary, test_oracle_1, test_oracle_2], interval.before(claim_at)),
+  )
+}
+
+test fail_file_claim_recorded_nonce_differs_from_attested() fail {
+  let out = Datum { ..claim_pending_datum(claim_amount, claim_at), claim_nonce: "other-nonce" }
+  run_file_claim(
+    funded_datum(),
+    file_claim_redeemer(),
+    file_claim_tx(claim_output(out), [test_beneficiary, test_oracle_1, test_oracle_2], interval.before(claim_at)),
+  )
+}
+
+test fail_file_claim_mutates_immutable_agreement_id() fail {
+  // A claim "over a different agreement": the continuing datum changes an
+  // immutable parameter, which the preservation check rejects.
+  let out = Datum { ..claim_pending_datum(claim_amount, claim_at), agreement_id: "different-agreement" }
+  run_file_claim(
+    funded_datum(),
+    file_claim_redeemer(),
+    file_claim_tx(claim_output(out), [test_beneficiary, test_oracle_1, test_oracle_2], interval.before(claim_at)),
+  )
+}
+
+test fail_file_claim_negative_amount() fail {
+  let r = FileClaim { claim_amount: -1, evidence_commitment: evidence, claim_nonce }
+  run_file_claim(
+    funded_datum(),
+    r,
+    file_claim_tx(claim_output(claim_pending_datum(-1, claim_at)), [test_beneficiary, test_oracle_1, test_oracle_2], interval.before(claim_at)),
+  )
+}
+
+test fail_file_claim_amount_over_principal() fail {
+  let r = FileClaim { claim_amount: 10_000_001, evidence_commitment: evidence, claim_nonce }
+  run_file_claim(
+    funded_datum(),
+    r,
+    file_claim_tx(claim_output(claim_pending_datum(10_000_001, claim_at)), [test_beneficiary, test_oracle_1, test_oracle_2], interval.before(claim_at)),
+  )
+}
+
+test fail_file_claim_after_deadline() fail {
+  // The validity interval extends past `claim_deadline` (100): too late to file.
+  run_file_claim(
+    funded_datum(),
+    file_claim_redeemer(),
+    file_claim_tx(
+      claim_output(claim_pending_datum(claim_amount, claim_at)),
+      [test_beneficiary, test_oracle_1, test_oracle_2],
+      interval.before(150),
+    ),
+  )
+}
+
+test fail_file_claim_claim_at_after_deadline() fail {
+  // `claim_at` records a filing time past the claim deadline (100): impossible.
+  run_file_claim(
+    funded_datum(),
+    file_claim_redeemer(),
+    file_claim_tx(
+      claim_output(claim_pending_datum(claim_amount, 101)),
+      [test_beneficiary, test_oracle_1, test_oracle_2],
+      interval.before(claim_at),
+    ),
+  )
+}
+
+test fail_file_claim_skims_principal() fail {
+  // The continuing output keeps one lovelace less than the principal.
+  let out =
+    Output {
+      address: address.from_script(test_policy_id),
+      value: from_lovelace(9_999_999) |> add(test_policy_id, state_nft_name, 1),
+      datum: InlineDatum(claim_pending_datum(claim_amount, claim_at)),
+      reference_script: None,
+    }
+  run_file_claim(
+    funded_datum(),
+    file_claim_redeemer(),
+    file_claim_tx(out, [test_beneficiary, test_oracle_1, test_oracle_2], interval.before(claim_at)),
+  )
+}
+
+test fail_file_claim_burns_state_nft() fail {
+  // The state NFT must continue, not be burned, in a FileClaim.
+  run_file_claim(
+    funded_datum(),
+    file_claim_redeemer(),
+    Transaction {
+      ..valid_file_claim_tx(),
+      mint: from_asset(test_policy_id, state_nft_name, -1),
+    },
+  )
+}
+
+test fail_file_claim_not_from_funded_state() fail {
+  // The agreement is already CLAIM_PENDING: no second claim.
+  run_file_claim(
+    mk_datum(ClaimPending, ada, 10_000_000, 100),
+    file_claim_redeemer(),
+    valid_file_claim_tx(),
+  )
+}
+
+test fail_file_claim_when_paused() fail {
+  run_file_claim(
+    funded_datum(),
+    file_claim_redeemer(),
+    valid_file_claim_tx() |> with_settings(True),
+  )
+}
+
+test fail_file_claim_without_settings_reference() fail {
+  run_file_claim(
+    funded_datum(),
+    file_claim_redeemer(),
+    Transaction {
+      ..placeholder,
+      inputs: [state_input()],
+      outputs: [claim_output(claim_pending_datum(claim_amount, claim_at))],
+      extra_signatories: [test_beneficiary, test_oracle_1, test_oracle_2],
+      validity_range: interval.before(claim_at),
+    },
+  )
+}
+
+test fail_file_claim_two_agreements_share_one_tx() fail {
+  // Two script inputs in one tx (double satisfaction): exactly one is allowed.
+  let second =
+    Input {
+      output_reference: mock_output_reference(6),
+      output: Output {
+        address: address.from_script(test_other_policy_id),
+        value: from_lovelace(10_000_000) |> add(test_other_policy_id, state_nft_name, 1),
+        datum: InlineDatum(funded_datum()),
+        reference_script: None,
+      },
+    }
+  let tx = valid_file_claim_tx()
+  run_file_claim(
+    funded_datum(),
+    file_claim_redeemer(),
+    Transaction { ..tx, inputs: list.push(tx.inputs, second) },
+  )
+}
+
+// ---- FinalizeClaim (spend) ---------------------------------------------------
+
+fn beneficiary_address() -> Address {
+  address.from_verification_key(test_beneficiary)
+}
+
+/// A CLAIM_PENDING datum: 4 ADA claimed, filed at 90, with a challenge window of
+/// 20 that ends at claim_deadline + challenge_period = 100 + 20 = 120.
+fn finalize_datum() -> Datum {
+  Datum {
+    ..mk_datum(ClaimPending, ada, 10_000_000, 100),
+    claim_amount: 4_000_000,
+    claim_at: 90,
+    challenge_period: 20,
+  }
+}
+
+/// The CLAIM_PENDING state UTxO being finalized.
+fn claim_pending_input() -> Input {
+  Input {
+    output_reference: mock_output_reference(5),
+    output: Output {
+      address: address.from_script(test_policy_id),
+      value: from_lovelace(10_000_000) |> add(test_policy_id, state_nft_name, 1),
+      datum: InlineDatum(finalize_datum()),
+      reference_script: None,
+    },
+  }
+}
+
+/// A valid FinalizeClaim: the challenge window (ends at 120) is over, the claim
+/// amount goes to the beneficiary, the remainder to the depositor, the NFT burns.
+fn valid_finalize_tx() -> Transaction {
+  Transaction {
+    ..placeholder,
+    inputs: [claim_pending_input()],
+    outputs: [
+      payout(beneficiary_address(), 4_000_000),
+      payout(depositor_address(), 6_000_000),
+    ],
+    mint: from_asset(test_policy_id, state_nft_name, -1),
+    validity_range: interval.after(121),
+  }
+    |> with_settings(False)
+}
+
+fn run_finalize(datum: Datum, tx: Transaction) -> Bool {
+  garantia.spend(
+    mock_output_reference(0),
+    test_settings_policy,
+    test_settings_token_name,
+    Some(datum),
+    FinalizeClaim,
+    mock_output_reference(5),
+    tx,
+  )
+}
+
+test success_finalize_pays_beneficiary_and_refunds_remainder() {
+  run_finalize(finalize_datum(), valid_finalize_tx())
+}
+
+test success_finalize_full_claim_to_beneficiary() {
+  // The whole principal was claimed: it all goes to the beneficiary.
+  let d = Datum { ..finalize_datum(), claim_amount: 10_000_000 }
+  let tx =
+    Transaction {
+      ..valid_finalize_tx(),
+      inputs: [
+        Input {
+          output_reference: mock_output_reference(5),
+          output: Output {
+            address: address.from_script(test_policy_id),
+            value: from_lovelace(10_000_000) |> add(test_policy_id, state_nft_name, 1),
+            datum: InlineDatum(d),
+            reference_script: None,
+          },
+        },
+      ],
+      outputs: [payout(beneficiary_address(), 10_000_000)],
+    }
+      |> with_settings(False)
+  run_finalize(d, tx)
+}
+
+test success_finalize_same_payout_and_refund_address() {
+  // Beneficiary and depositor share an address: a single output of the whole
+  // principal satisfies both halves.
+  let d = Datum { ..finalize_datum(), payout_address: depositor_address() }
+  let tx =
+    Transaction {
+      ..valid_finalize_tx(),
+      outputs: [payout(depositor_address(), 10_000_000)],
+    }
+      |> with_settings(False)
+  run_finalize(d, tx)
+}
+
+test fail_finalize_at_window_end() fail {
+  // Lower bound == claim_deadline + challenge_period (120): not yet over.
+  run_finalize(
+    finalize_datum(),
+    Transaction { ..valid_finalize_tx(), validity_range: interval.after(120) },
+  )
+}
+
+test fail_finalize_before_window_end() fail {
+  run_finalize(
+    finalize_datum(),
+    Transaction { ..valid_finalize_tx(), validity_range: interval.between(50, 115) },
+  )
+}
+
+test fail_finalize_of_disputed_claim() fail {
+  // A disputed claim's ordinary payout path is blocked.
+  run_finalize(Datum { ..finalize_datum(), state: Disputed }, valid_finalize_tx())
+}
+
+test fail_finalize_of_funded_agreement() fail {
+  run_finalize(Datum { ..finalize_datum(), state: Funded }, valid_finalize_tx())
+}
+
+test fail_finalize_beneficiary_underpaid() fail {
+  run_finalize(
+    finalize_datum(),
+    Transaction {
+      ..valid_finalize_tx(),
+      outputs: [
+        payout(beneficiary_address(), 3_999_999),
+        payout(depositor_address(), 6_000_000),
+      ],
+    },
+  )
+}
+
+test fail_finalize_depositor_underpaid() fail {
+  run_finalize(
+    finalize_datum(),
+    Transaction {
+      ..valid_finalize_tx(),
+      outputs: [
+        payout(beneficiary_address(), 4_000_000),
+        payout(depositor_address(), 5_999_999),
+      ],
+    },
+  )
+}
+
+test fail_finalize_same_address_single_output_double_counted() fail {
+  // Beneficiary and depositor share an address. A single 6 ADA output (the
+  // remainder) must NOT be counted for both the 4 ADA claim and the 6 ADA
+  // remainder: two independent `>=` checks would wrongly accept it (6 ≥ 4 and
+  // 6 ≥ 6), so only requiring the full 10 ADA total rejects the leak.
+  let d = Datum { ..finalize_datum(), payout_address: depositor_address() }
+  let tx =
+    Transaction {
+      ..valid_finalize_tx(),
+      outputs: [payout(depositor_address(), 6_000_000)],
+    }
+      |> with_settings(False)
+  run_finalize(d, tx)
+}
+
+test fail_finalize_without_burning_state_nft() fail {
+  run_finalize(finalize_datum(), Transaction { ..valid_finalize_tx(), mint: zero })
+}
+
+test fail_finalize_when_paused() fail {
+  run_finalize(finalize_datum(), valid_finalize_tx() |> with_settings(True))
+}
+
+test fail_finalize_without_settings_reference() fail {
+  run_finalize(
+    finalize_datum(),
+    Transaction {
+      ..placeholder,
+      inputs: [claim_pending_input()],
+      outputs: [
+        payout(beneficiary_address(), 4_000_000),
+        payout(depositor_address(), 6_000_000),
+      ],
+      mint: from_asset(test_policy_id, state_nft_name, -1),
+      validity_range: interval.after(121),
+    },
+  )
+}
+
+test fail_finalize_two_agreements_share_one_tx() fail {
+  let second =
+    Input {
+      output_reference: mock_output_reference(6),
+      output: Output {
+        address: address.from_script(test_other_policy_id),
+        value: from_lovelace(10_000_000) |> add(test_other_policy_id, state_nft_name, 1),
+        datum: InlineDatum(finalize_datum()),
+        reference_script: None,
+      },
+    }
+  let tx = valid_finalize_tx()
+  run_finalize(finalize_datum(), Transaction { ..tx, inputs: list.push(tx.inputs, second) })
 }

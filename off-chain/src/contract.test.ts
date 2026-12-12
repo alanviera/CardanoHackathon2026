@@ -5,6 +5,7 @@ import {
   ADA,
   type AgreementTerms,
   bundledBlueprint,
+  claimPendingDatumData,
   findValidator,
   fundedDatumData,
   GarantiaContract,
@@ -118,5 +119,32 @@ describe("Garantia off-chain", () => {
     // Field 16 (zero-based) is `state`, which must be Funded = Constr 0 [].
     const state = data.fields[16] as { alternative: number; fields: unknown[] };
     expect(state).toEqual({ alternative: 0, fields: [] });
+  });
+
+  it("encodes a CLAIM_PENDING datum: state = Constr 1 [] and the recorded claim", () => {
+    const terms = sampleTerms();
+    const claim = {
+      claimAmount: 4_000_000n,
+      evidenceCommitment: "abcd",
+      claimNonce: "beef",
+      claimAt: 1_699_999_000_000,
+    };
+    const data = claimPendingDatumData(terms, claim) as {
+      alternative: number;
+      fields: unknown[];
+    };
+    expect(data.alternative).toBe(0);
+    expect(data.fields).toHaveLength(21);
+    // Field 16 = state = ClaimPending = Constr 1 [].
+    expect(data.fields[16]).toEqual({ alternative: 1, fields: [] });
+    // Fields 17–20 are the recorded claim: amount, evidence, nonce, claim_at.
+    expect(data.fields[17]).toBe(4_000_000n);
+    expect(data.fields[18]).toBe("abcd");
+    expect(data.fields[19]).toBe("beef");
+    expect(data.fields[20]).toBe(1_699_999_000_000);
+    // The immutable parameters (fields 0–15) match the FUNDED encoding exactly,
+    // so the FileClaim transition preserves every one of them.
+    const funded = fundedDatumData(terms) as { fields: unknown[] };
+    expect(data.fields.slice(0, 16)).toEqual(funded.fields.slice(0, 16));
   });
 });
