@@ -265,17 +265,25 @@ export class ProtocolSettings {
    * Build the transaction that proposes `{ pause_protocol: paused }`, valid
    * from `now` (default: the chain's). Returns the built, UNSIGNED transaction
    * and the earliest time (POSIX ms) it can be applied.
+   *
+   * `ttlMs` is how long the proposal stays valid; the change can be applied only
+   * once that window has closed (`nextApply = validFrom + ttlMs + applyDelay`),
+   * so it is also the minimum wait before `apply`. It defaults to
+   * `PROPOSE_TTL_MS` (≈3 min), sized to outlast public-network block production;
+   * a fast local devnet, where blocks come every second, can safely pass a much
+   * smaller value to keep an end-to-end pause/unpause cycle short.
    */
   async proposePaused(
     paused: boolean,
     now?: number,
+    ttlMs: number = PROPOSE_TTL_MS,
   ): Promise<{ built: BuiltTx; applyAfter: number }> {
     const validFrom = now ?? (await chainTime(this.input.provider));
     const { utxo, datum } = await this.fetch();
     const timing = {
       validFrom,
       applyDelay: this.deployment.applyDelay,
-      ttlMs: PROPOSE_TTL_MS,
+      ttlMs,
     };
     const parts = proposeParts({
       ...timing,

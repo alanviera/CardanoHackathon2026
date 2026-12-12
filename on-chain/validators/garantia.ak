@@ -1357,6 +1357,19 @@ test fail_finalize_when_paused() fail {
   run_finalize(finalize_datum(), valid_finalize_tx() |> with_settings(True))
 }
 
+test finalize_blocked_when_paused_but_allowed_when_unpaused() {
+  // The ContractsLibrary pause switch is the ONLY variable here (ADR 0006): the
+  // same claim, challenge window and payouts, toggled by `pause_protocol` in the
+  // Settings reference input. Paused → the validator's `and {}` returns False
+  // (it does not crash), so finalize is REJECTED; unpaused → it is ALLOWED. This
+  // pins the toggle a `fail` test alone cannot distinguish from an incidental
+  // crash, and is the on-chain mirror of the devnet pause/unpause e2e.
+  !run_finalize(finalize_datum(), valid_finalize_tx() |> with_settings(True)) && run_finalize(
+    finalize_datum(),
+    valid_finalize_tx() |> with_settings(False),
+  )
+}
+
 test fail_finalize_without_settings_reference() fail {
   run_finalize(
     finalize_datum(),

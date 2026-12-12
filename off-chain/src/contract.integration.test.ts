@@ -11,7 +11,7 @@ import {
   GarantiaContract,
   hasBundledBlueprint,
 } from "./contract.js";
-import { resolveNetwork, waitForTx, waitUntil } from "./node.js";
+import { resolveNetwork, setPausedAndWait, waitForTx, waitUntil } from "./node.js";
 import { chainTime, launchSettings, ProtocolSettings } from "./settings.js";
 
 // End-to-end integration test against a real local devnet (Yaci DevKit):
@@ -336,6 +336,193 @@ const PRINCIPAL = 10_000_000n;
 
     // PAID: the state UTxO is gone (NFT burned), the beneficiary holds exactly
     // the claim, and the depositor holds exactly the remainder — nothing leaked.
+    expect(await contract.getStateUtxo(agreement)).toBeUndefined();
+
+    const payoutUtxos = await provider.fetchAddressUTxOs(payoutAddress);
+    expect(payoutUtxos).toHaveLength(1);
+    expect(payoutUtxos[0]!.input.txHash).toBe(finalizeHash);
+    expect(lovelaceOf(payoutUtxos[0]!)).toBe(CLAIM);
+    expect(payoutUtxos[0]!.output.amount).toHaveLength(1); // lovelace only
+
+    const remainderUtxos = await provider.fetchAddressUTxOs(refundAddress);
+    expect(remainderUtxos).toHaveLength(1);
+    expect(remainderUtxos[0]!.input.txHash).toBe(finalizeHash);
+    expect(lovelaceOf(remainderUtxos[0]!)).toBe(PRINCIPAL - CLAIM);
+    expect(remainderUtxos[0]!.output.amount).toHaveLength(1); // lovelace only
+  }, 600_000);
+
+  // The MANDATORY ContractsLibrary safety switch, end to end (ADR 0006 / spec
+  // US 22): with a 2/3 claim pending and its challenge window closed, pausing
+  // the protocol through the Settings path (propose + apply, exactly as
+  // `just pause` does) makes FinalizeClaim REJECTED — no payout is released —
+  // and unpausing makes the same FinalizeClaim succeed. Proven on a live devnet.
+  it("funds, files a 2/3 claim, then the pause switch blocks finalize until unpaused", async () => {
+    const provider = new YaciProvider(indexerUrl, adminUrl);
+
+    // Same cast as the finalize test: the PAYER funds and pays every fee; the
+    // BENEFICIARY (B) and DEPOSITOR (A) start empty so the balance assertions are
+    // non-vacuous; the three CERTIFIERS only co-sign.
+    const payer = await newWallet(provider);
+    const beneficiary = await newWallet(provider);
+    const depositor = await newWallet(provider);
+    const oracle0 = await newWallet(provider);
+    const oracle1 = await newWallet(provider);
+    const oracle2 = await newWallet(provider);
+
+    const payerAddress = await payer.getChangeAddress();
+    const payoutAddress = await beneficiary.getChangeAddress();
+    const refundAddress = await depositor.getChangeAddress();
+
+    await provider.addressTopup(payerAddress, "10");
+    await provider.addressTopup(payerAddress, "10000");
+    await provider.addressTopup(payerAddress, "10000");
+    await poll(
+      () => provider.fetchAddressUTxOs(payerAddress),
+      (utxos) => utxos.length >= 3,
+    );
+
+    const network = await resolveNetwork(
+      {
+        network: "preview",
+        networkId: 0,
+        provider: { kind: "yaci", url: indexerUrl, adminUrl },
+        mnemonic: ["unused"],
+      },
+      provider,
+    );
+    const settingsInput = { provider, wallet: payer, network };
+
+    // The ONE Settings instance the garantia validator reads as a reference
+    // input. `setPausedAndWait` below drives this very instance — the agreement
+    // is bound to `settings.ref`, so the pause is protocol-wide, not a side flag.
+    const launch = await launchSettings({ ...settingsInput, applyDelay: 0 });
+    await waitForTx(provider, await signAndSubmit(launch.built));
+    const settings = new ProtocolSettings({ ...settingsInput, deployment: launch.deployment });
+    expect(await settings.read()).toEqual({ paused: false, pending: null });
+
+    const contract = new GarantiaContract({ provider, network, wallet: payer, settings: settings.ref });
+
+    // FUND: 10 ADA, claims close 60s out, a 10s challenge window after that.
+    const CLAIM = 4_000_000n; // 4 ADA to B, 6 ADA back to A once finalized.
+    const CHALLENGE_PERIOD = 10_000;
+    const fundNow = await chainTime(provider);
+    const claimDeadline = fundNow + 60_000;
+    const terms: AgreementTerms = {
+      version: 1,
+      agreementId: "9a95e9a95e9a95e9a95e9a95e9a95e9a",
+      termsHash: "",
+      depositorCredential: await pkh(depositor),
+      beneficiaryCredential: await pkh(beneficiary),
+      refundAddress,
+      payoutAddress,
+      asset: ADA,
+      principalUnits: PRINCIPAL,
+      oracleKeys: [await pkh(oracle0), await pkh(oracle1), await pkh(oracle2)],
+      arbiterKey: await pkh(payer),
+      dueAt: claimDeadline,
+      claimDeadline,
+      challengePeriod: CHALLENGE_PERIOD,
+      resolutionDeadline: 0,
+    };
+
+    const { built: fundTx, agreement } = await contract.fund(terms);
+    const fundHash = await signAndSubmit(fundTx);
+    await waitForTx(provider, fundHash);
+    console.log(`fund tx:            ${fundHash}`);
+
+    await poll(
+      () => contract.getStateUtxo(agreement),
+      (u) => u !== undefined,
+    );
+
+    // FILE CLAIM (2/3): must happen while unpaused — FileClaim is pause-gated too.
+    const now = await chainTime(provider);
+    const claimAt = Math.floor(Math.min(now + 20_000, claimDeadline - 2_000) / 1000) * 1000;
+    const claim = {
+      claimAmount: CLAIM,
+      evidenceCommitment: "a1b2c3d4e5f6",
+      claimNonce: "0badf00d0badf00d",
+      claimAt,
+    };
+    const fileTx = await contract.fileClaim(agreement, claim, [0, 1]);
+    await fileTx.sign({ signers: [beneficiary, oracle0, oracle1] });
+    await fileTx.sign();
+    await fileTx.submit();
+    const fileHash = fileTx.txHash;
+    await waitForTx(provider, fileHash);
+    console.log(`claim tx:           ${fileHash}`);
+
+    await poll(
+      () => contract.getStateUtxo(agreement),
+      (u) => u !== undefined && u.input.txHash === fileHash,
+    );
+
+    // PAUSE the protocol through the Settings path (propose + apply), the way
+    // `just pause` does. A short TTL keeps the devnet round-trip quick; the flag
+    // is only live once the proposal's validity window has closed. This overlaps
+    // the agreement's challenge window, so no extra wall-clock time is spent.
+    await setPausedAndWait(settings, provider, payer, true, {
+      ttlMs: 30_000,
+      log: (m) => console.log(`  pause:  ${m}`),
+    });
+    expect(await settings.read()).toEqual({ paused: true, pending: null });
+
+    // Finalize only after the challenge window has closed, so the paused and the
+    // unpaused attempts differ ONLY in the pause flag — not in the time check.
+    await waitUntil(provider, claimDeadline + CHALLENGE_PERIOD + 2_000);
+
+    // FINALIZE WHILE PAUSED → REJECTED. The local evaluator runs the garantia
+    // spend against the paused Settings reference input during build; if a build
+    // ever slipped through, the node rejects the phase-2-invalid tx at submit.
+    let pausedError: unknown;
+    let built: BuiltTx | undefined;
+    try {
+      built = await contract.finalizeClaim(agreement, { claimAmount: CLAIM });
+    } catch (err) {
+      pausedError = err;
+    }
+    if (built !== undefined) {
+      try {
+        await built.sign();
+        await built.submit();
+      } catch (err) {
+        pausedError = err;
+      }
+    }
+    expect(pausedError, "FinalizeClaim must be rejected while the protocol is paused").toBeDefined();
+    const pausedMessage = pausedError instanceof Error ? pausedError.message : String(pausedError);
+    console.log(`finalize (paused):  REJECTED — ${pausedMessage}`);
+    // The refusal is the on-chain validator's, triggered by the pause flag —
+    // not a setup guard (which would make the rejection vacuous).
+    expect(pausedMessage).toMatch(/script evaluation failed/i);
+    expect(pausedMessage).not.toMatch(/Settings UTxO not found/);
+    expect(pausedMessage).not.toMatch(/No claim-pending state UTxO/);
+
+    // No funds were released: the claim-pending UTxO still holds the full
+    // principal and the NFT, and the beneficiary has received nothing. This is
+    // the acceptance criterion — "no payout transition releases funds".
+    const stillPending = await contract.getStateUtxo(agreement);
+    expect(stillPending, "the state UTxO must survive the rejected finalize").toBeDefined();
+    expect(stillPending!.input.txHash).toBe(fileHash);
+    expect(lovelaceOf(stillPending!)).toBe(PRINCIPAL);
+    expect(await provider.fetchAddressUTxOs(payoutAddress)).toHaveLength(0);
+
+    // UNPAUSE through the same Settings path.
+    await setPausedAndWait(settings, provider, payer, false, {
+      ttlMs: 30_000,
+      log: (m) => console.log(`  unpause: ${m}`),
+    });
+    expect(await settings.read()).toEqual({ paused: false, pending: null });
+
+    // FINALIZE AFTER UNPAUSE → ALLOWED. The very same transition now succeeds.
+    const finalizeTx = await contract.finalizeClaim(agreement, { claimAmount: CLAIM });
+    const finalizeHash = await signAndSubmit(finalizeTx);
+    await waitForTx(provider, finalizeHash, payoutAddress);
+    console.log(`finalize (unpaused):ALLOWED — ${finalizeHash}`);
+    expect(finalizeHash).toMatch(/^[0-9a-f]{64}$/);
+
+    // PAID: the state UTxO is gone (NFT burned), B holds exactly the claim, A the
+    // remainder — the pause switch delayed the payout but changed none of it.
     expect(await contract.getStateUtxo(agreement)).toBeUndefined();
 
     const payoutUtxos = await provider.fetchAddressUTxOs(payoutAddress);

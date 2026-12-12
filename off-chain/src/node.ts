@@ -297,3 +297,62 @@ export async function topupOnDevnet(
   }
   return false;
 }
+
+/**
+ * Change the protocol's pause flag and wait until it is live on chain, the way
+ * `just pause` / `just unpause` do: propose the new value, wait for that
+ * transaction, wait out the proposal's validity window (`nextApply`), then apply
+ * it. A no-op when the flag already holds `paused` with nothing pending; if the
+ * exact change is already pending, it is applied without re-proposing.
+ *
+ * `ttlMs` is forwarded to `proposePaused` — the proposal's validity window and
+ * therefore the minimum wait before apply. Omit it for the production default
+ * (≈3 min); a local devnet, where blocks come every second, can pass a small
+ * value to keep the round-trip short.
+ *
+ * Both the CLI `pause`/`unpause` commands and the devnet pause/unpause e2e call
+ * this, so the e2e exercises exactly the path `just pause` takes. `log` receives
+ * human-readable progress lines; pass `console.log` for the CLI, or omit it.
+ */
+export async function setPausedAndWait(
+  settings: ProtocolSettings,
+  provider: ChainProvider,
+  wallet: MeshWallet,
+  paused: boolean,
+  options: { ttlMs?: number; log?: (message: string) => void } = {},
+): Promise<void> {
+  const log = options.log ?? (() => {});
+  const address = await wallet.getChangeAddress();
+
+  const state = await settings.read();
+  if (state.paused === paused && state.pending === null) {
+    log(`Already pause_protocol = ${paused}; nothing to do.`);
+    return;
+  }
+
+  let applyAfter: number;
+  if (state.pending?.paused === paused) {
+    applyAfter = state.pending.applyAfter;
+    log(`pause_protocol = ${paused} is already proposed; applying it.`);
+  } else {
+    const proposal = await settings.proposePaused(paused, undefined, options.ttlMs);
+    await proposal.built.sign();
+    await proposal.built.submit();
+    const proposeTx = proposal.built.txHash;
+    log(`Proposed pause_protocol = ${paused}.`);
+    log(`  tx: ${proposeTx}`);
+    await waitForTx(provider, proposeTx, address);
+    applyAfter = proposal.applyAfter;
+  }
+
+  log(`Waiting until ${new Date(applyAfter).toISOString()} to apply it…`);
+  await waitUntil(provider, applyAfter);
+
+  const apply = await settings.apply();
+  await apply.sign();
+  await apply.submit();
+  const applyTx = apply.txHash;
+  await waitForTx(provider, applyTx, address);
+  log(`Applied: pause_protocol = ${paused}.`);
+  log(`  tx: ${applyTx}`);
+}

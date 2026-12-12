@@ -19,6 +19,7 @@ import {
   loadEnv,
   resolveNetwork,
   saveDeployment,
+  setPausedAndWait,
   topupOnDevnet,
   waitForTx,
   waitUntil,
@@ -150,39 +151,11 @@ async function settingsInit(applyDelay: number): Promise<void> {
 
 async function setPaused(paused: boolean): Promise<void> {
   const { settings, provider, wallet } = await connect();
-  const address = await wallet.getChangeAddress();
-
-  const state = await settings.read();
-  if (state.paused === paused && state.pending === null) {
-    console.log(`Already pause_protocol = ${paused}; nothing to do.`);
-    return;
-  }
-
-  let applyAfter: number;
-  if (state.pending?.paused === paused) {
-    applyAfter = state.pending.applyAfter;
-    console.log(`pause_protocol = ${paused} is already proposed; applying it.`);
-  } else {
-    const proposal = await settings.proposePaused(paused);
-    await proposal.built.sign();
-    await proposal.built.submit();
-    const proposeTx = proposal.built.txHash;
-    console.log(`Proposed pause_protocol = ${paused}.`);
-    console.log(`  tx: ${proposeTx}`);
-    await waitForTx(provider, proposeTx, address);
-    applyAfter = proposal.applyAfter;
-  }
-
-  console.log(`Waiting until ${new Date(applyAfter).toISOString()} to apply it…`);
-  await waitUntil(provider, applyAfter);
-
-  const apply = await settings.apply();
-  await apply.sign();
-  await apply.submit();
-  const applyTx = apply.txHash;
-  await waitForTx(provider, applyTx, address);
-  console.log(`Applied: pause_protocol = ${paused}.`);
-  console.log(`  tx: ${applyTx}`);
+  // The whole propose → wait → apply sequence lives in `setPausedAndWait`, so
+  // the devnet pause/unpause e2e drives exactly this path. Here it logs to the
+  // console; on a public network the proposal's validity window (≈3 min) is the
+  // minimum wait before it can be applied.
+  await setPausedAndWait(settings, provider, wallet, paused, { log: console.log });
 }
 
 async function fund(lovelace: string, seconds: number): Promise<void> {
