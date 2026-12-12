@@ -30,6 +30,18 @@ test: _install
 dev: _install
     npm run start
 
+# Frontend (React + MeshJS, Vite) against PREPROD via Blockfrost. Lives in
+# web/, INSIDE this off-chain component, reusing GarantiaContract from src/.
+# Reads BLOCKFROST_PROJECT_ID + CARDANO_NETWORK from the repo-root .env.local /
+# .env (see web/README.md). Bundles the blueprint first, then starts Vite.
+frontend: _install
+    npm run web:dev
+
+# Type-check and production-build the frontend (no dev server).
+frontend-build: _install
+    npm run web:typecheck
+    npm run web:build
+
 # Launch the Settings instance (pause_protocol = false), owned by your wallet's
 # key, and save it to settings.json. Agreements are bound to it. <delay> is the
 # minimum ms between proposing a change and applying it.

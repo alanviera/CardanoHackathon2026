@@ -33,6 +33,14 @@ test-integration:
     @echo '{{BOLD + CYAN}}▶ devnet · integration test · Yaci DevKit{{NORMAL}}'
     @just -f devnet/Justfile test
 
+# --- Frontend (React + MeshJS, Vite) ---
+# Guided demo UI against PREPROD via Blockfrost. Lives inside the off-chain
+# component (off-chain/web). Interactive/long-running, so it is NOT aggregated
+# into build/test — run it directly. See off-chain/web/README.md.
+frontend:
+    @echo '{{BOLD + CYAN}}▶ off-chain · frontend · React + MeshJS (Vite)  — preprod{{NORMAL}}'
+    @just -f off-chain/Justfile frontend
+
 # --- Aggregate tasks ---
 build: build-on-chain build-off-chain
     @echo '{{BOLD + GREEN}}✓ Build complete{{NORMAL}}'
