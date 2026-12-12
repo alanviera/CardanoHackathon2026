@@ -1,39 +1,43 @@
+import { resolveScriptHash } from "@meshsdk/core";
 import { describe, expect, it } from "vitest";
 
 import {
+  ADA,
+  type AgreementTerms,
+  bundledBlueprint,
+  findValidator,
+  fundedDatumData,
+  GarantiaContract,
   getBundledValidators,
-  GiftCardContract,
   hasBundledBlueprint,
+  LANGUAGE_VERSION,
   type SettingsRef,
+  STATE_TOKEN_NAME,
 } from "./contract.js";
 import { settingsRefFor } from "./settings.js";
 
 // The blueprint is bundled before tests run (the npm "pretest" hook calls
 // scripts/bundle-blueprint.mjs), so these run only once the on-chain component
-// has been built. They need no wallet or network — script parameterisation and
-// address derivation are pure.
+// has been built. They need no wallet or network — script parameterisation,
+// address derivation and datum encoding are pure.
 const bundled = hasBundledBlueprint();
 
-// A throwaway seed UTxO — script derivation is pure, so any well-formed
-// reference works for an offline test.
 const SEED_UTXO = {
   txHash: "0000000000000000000000000000000000000000000000000000000000000000",
   outputIndex: 0,
 };
 
+const VKH = "00000000000000000000000000000000000000000000000000000000";
+
 function settingsRef(outputIndex: number): SettingsRef {
   return settingsRefFor(
-    {
-      seedUtxo: { ...SEED_UTXO, outputIndex },
-      authKeyHash: "00000000000000000000000000000000000000000000000000000000",
-      applyDelay: 0,
-    },
+    { seedUtxo: { ...SEED_UTXO, outputIndex }, authKeyHash: VKH, applyDelay: 0 },
     0,
   );
 }
 
-function offlineContract(settings: SettingsRef): GiftCardContract {
-  return new GiftCardContract({
+function offlineContract(settings: SettingsRef): GarantiaContract {
+  return new GarantiaContract({
     // Pure derivation does not touch these; cast for the offline test.
     provider: undefined as never,
     wallet: undefined as never,
@@ -42,32 +46,77 @@ function offlineContract(settings: SettingsRef): GiftCardContract {
   });
 }
 
-describe("GiftCard off-chain", () => {
-  it.runIf(bundled)("bundles both validators from the blueprint", () => {
-    const { giftCard, redeem } = getBundledValidators();
-    expect(giftCard.length).toBeGreaterThan(0);
-    expect(redeem.length).toBeGreaterThan(0);
+const sampleTerms = (): AgreementTerms => ({
+  version: 1,
+  agreementId: "deadbeef",
+  termsHash: "",
+  depositorCredential: VKH,
+  beneficiaryCredential: VKH,
+  // An enterprise addr_test address (no stake) for the pure encoding test.
+  refundAddress:
+    "addr_test1vqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqd9tg5t",
+  payoutAddress:
+    "addr_test1vqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqd9tg5t",
+  asset: ADA,
+  principalUnits: 10_000_000n,
+  oracleKeys: [VKH, VKH, VKH],
+  arbiterKey: VKH,
+  dueAt: 0,
+  claimDeadline: 1_700_000_000_000,
+  challengePeriod: 0,
+  resolutionDeadline: 0,
+});
+
+describe("Garantia off-chain", () => {
+  it.runIf(bundled)("bundles the garantia validator from the blueprint", () => {
+    const { garantia } = getBundledValidators();
+    expect(garantia.length).toBeGreaterThan(0);
+  });
+
+  it.runIf(bundled)("mint and spend share one compiled validator", () => {
+    const bp = bundledBlueprint!;
+    // Same code → same script hash → the state NFT policy id IS the script
+    // address credential, which is what lets the spend recognise its own state.
+    expect(findValidator(bp, "garantia.mint")).toBe(findValidator(bp, "garantia.spend"));
   });
 
   it.runIf(bundled)(
-    "derives a policy id and redeem address from the bundled blueprint",
+    "derives a policy id and script address, and the policy id is the script hash",
     () => {
-      const scripts = offlineContract(settingsRef(0)).getScripts("hello world", SEED_UTXO);
+      const scripts = offlineContract(settingsRef(0)).getScripts(SEED_UTXO);
 
-      // Policy id is a 28-byte blake2b-224 hash → 56 hex chars.
       expect(scripts.policyId).toMatch(/^[0-9a-f]{56}$/);
-      // Preview/preprod script addresses are bech32 with the `addr_test` HRP.
-      expect(scripts.redeemAddress.startsWith("addr_test")).toBe(true);
-      // The asset unit is policy id + hex token name ("hello world").
-      expect(scripts.unit).toBe(scripts.policyId + "68656c6c6f20776f726c64");
+      expect(scripts.scriptAddress.startsWith("addr_test")).toBe(true);
+      // The policy id equals the hash of the parameterised script.
+      expect(scripts.policyId).toBe(
+        resolveScriptHash(scripts.garantiaScript, LANGUAGE_VERSION),
+      );
+      // The state NFT unit is the policy id + the hex of the state token name.
+      const hex = Buffer.from(STATE_TOKEN_NAME, "utf8").toString("hex");
+      expect(scripts.stateNftUnit).toBe(scripts.policyId + hex);
     },
   );
 
-  it.runIf(bundled)("binds the redeem address to the Settings instance", () => {
-    const a = offlineContract(settingsRef(0)).getScripts("hello world", SEED_UTXO);
-    const b = offlineContract(settingsRef(1)).getScripts("hello world", SEED_UTXO);
-    // Same mint policy, different redeem script: the settings are a parameter.
-    expect(b.policyId).toBe(a.policyId);
-    expect(b.redeemAddress).not.toBe(a.redeemAddress);
+  it.runIf(bundled)("binds the script address to the Settings instance", () => {
+    const a = offlineContract(settingsRef(0)).getScripts(SEED_UTXO);
+    const b = offlineContract(settingsRef(1)).getScripts(SEED_UTXO);
+    // Settings is a script parameter, so a different instance changes the hash.
+    expect(b.policyId).not.toBe(a.policyId);
+    expect(b.scriptAddress).not.toBe(a.scriptAddress);
+  });
+
+  it.runIf(bundled)("binds the agreement to its one-shot seed UTxO", () => {
+    const a = offlineContract(settingsRef(0)).getScripts(SEED_UTXO);
+    const b = offlineContract(settingsRef(0)).getScripts({ ...SEED_UTXO, outputIndex: 1 });
+    expect(b.policyId).not.toBe(a.policyId);
+  });
+
+  it("encodes a FUNDED datum as a 21-field constructor", () => {
+    const data = fundedDatumData(sampleTerms()) as { alternative: number; fields: unknown[] };
+    expect(data.alternative).toBe(0);
+    expect(data.fields).toHaveLength(21);
+    // Field 16 (zero-based) is `state`, which must be Funded = Constr 0 [].
+    const state = data.fields[16] as { alternative: number; fields: unknown[] };
+    expect(state).toEqual({ alternative: 0, fields: [] });
   });
 });

@@ -16,6 +16,36 @@ pub const test_settings_policy =
 
 pub const test_settings_token_name = "settings"
 
+// Distinct 28-byte verification-key hashes for the garantia roles, so tests can
+// build a `Datum` with real, non-colliding credentials (the on-chain code never
+// compares against these — they just have to be well-formed and distinct).
+pub const test_depositor =
+  #"a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0"
+
+pub const test_beneficiary =
+  #"b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0"
+
+pub const test_oracle_1 =
+  #"c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1"
+
+pub const test_oracle_2 =
+  #"c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2"
+
+pub const test_oracle_3 =
+  #"c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3"
+
+pub const test_arbiter =
+  #"d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0"
+
+/// An unrelated operator/admin key hash, for "withdrawal to an operator" tests.
+pub const test_operator =
+  #"e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0"
+
+/// A policy id distinct from `test_policy_id`, for a second, unrelated agreement
+/// in a double-satisfaction test.
+pub const test_other_policy_id =
+  #"22222222222222222222222222222222222222222222222222222222"
+
 pub fn mock_output_reference(index: Int) -> OutputReference {
   OutputReference {
     transaction_id: #"0000000000000000000000000000000000000000000000000000000000000000",

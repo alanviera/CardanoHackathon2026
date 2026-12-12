@@ -1,4 +1,4 @@
-# Off-chain component (MeshJS + contracts-library, beta) — GiftCard gated by
+# Off-chain component (MeshJS + contracts-library, beta) — Garantia gated by
 # the Settings protocol's pause flag
 # Part of cardano-devx-2026
 #
@@ -31,7 +31,7 @@ dev: _install
     npm run start
 
 # Launch the Settings instance (pause_protocol = false), owned by your wallet's
-# key, and save it to settings.json. Gift cards are bound to it. <delay> is the
+# key, and save it to settings.json. Agreements are bound to it. <delay> is the
 # minimum ms between proposing a change and applying it.
 settings-init delay="0": _install
     npx tsx src/cli.ts settings-init {{delay}}
@@ -44,17 +44,18 @@ pause: _install
 unpause: _install
     npx tsx src/cli.ts unpause
 
-# Create a gift card: mint a token and lock <lovelace> at the script address.
-# Submits to the local devnet if one is running (INDEXER_URL in ../.env), else
-# to Demeter (needs DEMETER_API_KEY). Needs MNEMONIC either way — see
-# .env.example.
-create token lovelace: _install
-    npx tsx src/cli.ts create {{token}} {{lovelace}}
+# Fund an agreement: mint the state NFT and lock <lovelace> at the script
+# address, with a claim deadline <secs> seconds out (default 120). Submits to
+# the local devnet if one is running (INDEXER_URL in ../.env), else to Demeter
+# (needs DEMETER_API_KEY). Needs MNEMONIC either way — see .env.example.
+fund lovelace secs="120": _install
+    npx tsx src/cli.ts fund {{lovelace}} {{secs}}
 
-# Redeem the gift card produced by the create transaction <txhash>. Fails while
-# the protocol is paused.
-redeem txhash: _install
-    npx tsx src/cli.ts redeem {{txhash}}
+# Expire the funded agreement (saved to agreement.json): once the claim deadline
+# has passed, refund the full principal to the depositor and burn the state NFT.
+# Fails while the protocol is paused.
+expire: _install
+    npx tsx src/cli.ts expire
 
 clean:
     @rm -rf node_modules dist
