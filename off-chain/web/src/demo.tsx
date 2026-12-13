@@ -85,7 +85,7 @@ const START: Demo = {
   accepted: false,
   funded: false,
   closed: "",
-  plazo: 24,
+  plazo: 12,
   checks: [],
   ownerOk: false,
   pagaCon: "ars",
@@ -1673,7 +1673,7 @@ const SITUACION = [
   { c: "imp", cod: "GAR-0388", own: "Raúl V.", ini: "01/11/2026", pl: 24, d: "Belgrano 1820, 2.º A", inq: "Martín R.", alq: 680, gar: 1836, mes: 7, est: "2 impagos seguidos", t: "Atender" },
   { c: "rev", cod: "GAR-0397", own: "Clara N.", ini: "01/02/2027", pl: 36, d: "Av. Rivadavia 640, 7.º C", inq: "Sofía L.", alq: 920, gar: 2484, mes: 4, est: "1 mes sin acreditar", t: "Avisado" },
   { c: "pen", cod: "GAR-0421", own: "Hugo F.", ini: "—", pl: 24, d: "Gorriti 4410, PB", inq: "Diego P.", alq: 600, gar: 0, mes: 0, est: "Falta que acepte el propietario", t: "Pendiente" },
-  { c: "ok", cod: "GAR-0412", own: "Jorge", ini: "01/12/2026", pl: 24, d: "Depto 4.º B", inq: "Lucía", alq: 750, gar: 2025, mes: 6, est: "Al día", t: "Al día" },
+  { c: "ok", cod: "GAR-0412", own: "Jorge", ini: "01/12/2026", pl: 12, d: "Depto 4.º B", inq: "Lucía", alq: 750, gar: 2025, mes: 6, est: "Al día", t: "Al día" },
   { c: "ok", cod: "GAR-0365", own: "Pablo D.", ini: "01/08/2026", pl: 12, d: "Humboldt 1550, 3.º", inq: "Ana M.", alq: 1100, gar: 2970, mes: 9, est: "Al día", t: "Al día" },
 ] as const;
 const HONORARIO = 0.05; // hipótesis: 5 % del alquiler por administrar
@@ -1742,7 +1742,7 @@ function Situacion() {
             </span>
             <span role="cell">{usd(r.alq)}</span>
             <span role="cell">{r.gar ? usd(r.gar) : "—"}</span>
-            <span role="cell">{r.mes ? `${r.mes} de 12` : "—"}</span>
+            <span role="cell">{r.mes ? `${r.mes} de ${r.pl}` : "—"}</span>
             <span role="cell">{r.mes ? usd(r.alq * HONORARIO) : "—"}</span>
             <span role="cell"><span className={`d-tag d-tag-${r.c}`}>{r.t}</span></span>
             <span role="cell" className="d-sit-acc">
