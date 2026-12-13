@@ -34,7 +34,7 @@ const MONTH_LABEL: Record<MonthState, string> = {
 };
 
 type Role = "" | "inquilino" | "propietario" | "inmobiliaria";
-type Wallet = "" | "Eternl" | "Lace" | "mail";
+type Wallet = "" | "Eternl" | "Lace";
 type Demo = {
   role: Role;
   name: string;
@@ -44,6 +44,7 @@ type Demo = {
   funded: boolean;
   closed: "" | "owner" | "tenant";
   plazo: number; // duración del contrato en meses
+  checks: boolean[]; // tildes de «confirmá que entendés» (se mantienen al ir y volver)
 };
 // Fin del contrato: empieza el 01/12/2026 y termina el último día del mes N.
 const finDe = (plazo: number) => {
@@ -60,6 +61,7 @@ const START: Demo = {
   funded: false,
   closed: "",
   plazo: 24,
+  checks: [],
 };
 const KEY = "garantia.demo.v1";
 function loadDemo(): Demo {
@@ -69,6 +71,8 @@ function loadDemo(): Demo {
     if (!Array.isArray(d.months) || d.months.length !== 12) d.months = START.months;
     if (typeof d.name !== "string") d.name = "";
     if (typeof d.plazo !== "number" || d.plazo < 1) d.plazo = START.plazo;
+    if (d.wallet !== "Eternl" && d.wallet !== "Lace") d.wallet = "";
+    if (!Array.isArray(d.checks)) d.checks = [];
     d.closed = "";
     return d;
   } catch {
@@ -367,37 +371,19 @@ function Simular({ demo, set, next }: { demo: Demo; set: (d: Partial<Demo>) => v
   );
 }
 
-// ── Firma simulada: con la billetera vinculada o con un código por mail ─────
-function Firma({ demo, set, label, onSigned }: { demo: Demo; set: (d: Partial<Demo>) => void; label: string; onSigned: () => void }) {
-  const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    if (!busy) return;
-    const t = setTimeout(() => {
-      setBusy(false);
-      onSigned();
-    }, 1300);
-    return () => clearTimeout(t);
-  }, [busy, onSigned]);
-  if (!demo.wallet)
-    return (
-      <div className="d-firma">
-        <p className="d-n">Para firmar, conectá tu billetera:</p>
-        <div className="d-flex d-gap">
-          <button className="d-btn d-bb" onClick={() => set({ wallet: "Eternl" })}>Billetera Eternl</button>
-          <button className="d-btn d-bb" onClick={() => set({ wallet: "Lace" })}>Billetera Lace</button>
-        </div>
-      </div>
-    );
-  const how = demo.wallet === "mail" ? "con el código que te llegó por mail" : `con ${demo.wallet}`;
+// ── Firma simulada con la billetera conectada (Eternl o Lace) ──────────────
+function Firma({ demo, set, label, amount, concept, done, onSigned }: {
+  demo: Demo; set: (d: Partial<Demo>) => void; label: string; amount: string; concept: string; done: string; onSigned: () => void;
+}) {
+  const [open, setOpen] = useState(false);
   return (
     <div className="d-firma">
-      <button className="d-btn d-bt d-wide" disabled={busy} onClick={() => setBusy(true)}>
-        {busy ? (demo.wallet === "mail" ? "Verificando el código…" : `Esperando la firma en ${demo.wallet}…`) : `${label} ${how}`}
+      <button className="d-btn d-bt d-wide" onClick={() => setOpen(true)}>
+        {label}
       </button>
-      <p className="d-n">
-        {demo.wallet === "mail" ? "Vinculado por mail" : `Billetera vinculada: ${demo.wallet}`} ·{" "}
-        <button className="d-link" onClick={() => set({ wallet: "" })}>cambiar</button> · Maqueta: no se firma nada real.
-      </p>
+      {open && (
+        <WalletModal demo={demo} set={set} amount={amount} concept={concept} done={done} onDone={onSigned} onClose={() => setOpen(false)} />
+      )}
     </div>
   );
 }
@@ -408,10 +394,11 @@ function acceptCopy(role: Role, p: People) {
     return {
       photo: PHOTO.lucia,
       title: "Antes de aceptar, confirmá que entendés",
-      sub: `Propuesta GAR-0412 · Depto 4.º B · ${p.owner} ya aceptó`,
+      sub: "Propuesta GAR-0412 · Depto 4.º B",
+      estado: { ok: true, t: "El dueño ya aceptó" },
       rules: [
         "Pongo 3 meses de alquiler: el 10 % son costos y el resto queda guardado.",
-        `${p.owner} cobra el saldo solo si faltan 2 meses seguidos, acreditados.`,
+        "El dueño cobra el saldo solo si faltan 2 meses seguidos, acreditados.",
         "Un solo mes sin pagar no alcanza para que cobre.",
         "Si cumplo el contrato, el saldo vuelve a mí al terminar.",
       ],
@@ -421,7 +408,8 @@ function acceptCopy(role: Role, p: People) {
     return {
       photo: PHOTO.inmo,
       title: "Antes de enviar la propuesta, confirmá que la entendés",
-      sub: `Propuesta GAR-0412 · Depto 4.º B · faltan ${p.tenant} y ${p.owner}`,
+      sub: "Propuesta GAR-0412 · Depto 4.º B",
+      estado: { ok: false, t: "Falta que acepten quien alquila y el dueño" },
       rules: [
         "La cobertura es de hasta USD 2.025 (2,7 meses). No hay respaldo extra.",
         `${p.owner} cobra el saldo solo con 2 meses seguidos impagos y acreditados.`,
@@ -433,7 +421,8 @@ function acceptCopy(role: Role, p: People) {
   return {
     photo: PHOTO.jorge,
     title: "Antes de aceptar, confirmá que entendés",
-    sub: `Propuesta GAR-0412 · Depto 4.º B · ${p.tenant} ya aceptó`,
+    sub: "Propuesta GAR-0412 · Depto 4.º B",
+    estado: { ok: true, t: "Quien alquila ya aceptó" },
     rules: [
       "La cobertura es de hasta USD 2.025 (2,7 meses). No hay respaldo extra.",
       "Cobro el saldo solo con 2 meses seguidos impagos y acreditados.",
@@ -455,7 +444,8 @@ function Llave({ name, on, note }: { name: string; on: boolean; note: string }) 
 function Aceptar({ demo, set, next }: { demo: Demo; set: (d: Partial<Demo>) => void; next: () => void }) {
   const people = usePeople();
   const c = acceptCopy(demo.role, people);
-  const [checked, setChecked] = useState<boolean[]>(c.rules.map(() => demo.accepted));
+  const checked = c.rules.map((_, k) => demo.accepted || !!demo.checks[k]);
+  const setChecked = (v: boolean[]) => set({ checks: v });
   const [signed, setSigned] = useState(demo.accepted);
   const n = checked.filter(Boolean).length;
   const all = n === c.rules.length;
@@ -472,7 +462,13 @@ function Aceptar({ demo, set, next }: { demo: Demo; set: (d: Partial<Demo>) => v
         <img className="d-av" src={c.photo} alt="" />
         <div>
           <h1 className="d-h d-h-sm">{c.title}</h1>
-          <p className="d-n">{c.sub}</p>
+          <p className="d-n">
+            {c.sub} ·{" "}
+            <span className={`d-acepto ${c.estado.ok ? "ok" : ""}`}>
+              <i aria-hidden="true">{c.estado.ok ? "✓" : ""}</i>
+              {c.estado.t}
+            </span>
+          </p>
         </div>
       </div>
       <div className="d-bar"><i style={{ width: `${(n / c.rules.length) * 100}%` }} /></div>
@@ -492,8 +488,8 @@ function Aceptar({ demo, set, next }: { demo: Demo; set: (d: Partial<Demo>) => v
             {me === "agency"
               ? "La garantía se activa cuando firman las dos partes. La inmobiliaria no firma: nunca toca la plata."
               : signed
-                ? "Las dos llaves encajan: la propuesta queda lista."
-                : `Falta tu llave, ${me === "tenant" ? people.tenant : people.owner}.`}
+                ? "Firmaron las dos partes: la propuesta queda lista."
+                : `Falta tu firma, ${me === "tenant" ? people.tenant : people.owner}.`}
           </p>
           <div className="d-llaves">
             <Llave name={people.tenant} on={tenantOn} note={tenantOn ? (me === "tenant" ? "firmaste recién" : "aceptó el 28/11") : me === "tenant" ? "falta tu firma" : "falta su firma"} />
@@ -504,7 +500,7 @@ function Aceptar({ demo, set, next }: { demo: Demo; set: (d: Partial<Demo>) => v
           ) : signed ? (
             <Seguir onClick={next} />
           ) : (
-            <Firma demo={demo} set={set} label="Poner mi llave y aceptar" onSigned={onSigned} />
+            <Firma demo={demo} set={set} label="Firmar y aceptar" amount="Sin movimiento de fondos" concept="Aceptar la propuesta GAR-0412" done="Propuesta firmada" onSigned={onSigned} />
           )}
         </div>
       )}
@@ -578,7 +574,7 @@ function Financiar({
       <Row k="Queda bloqueado" v="2.025" strong />
       {stage === 0 && (
         <div className="d-mt">
-          <Firma demo={demo} set={set} label="Firmar y depositar" onSigned={startDeposit} />
+          <Firma demo={demo} set={set} label="Firmar y depositar" amount="2.250 tUSD" concept="Depósito de la garantía GAR-0412" done="Depósito enviado" onSigned={startDeposit} />
           {canSignReal && (
             <button className="d-btn d-bb d-mt" onClick={goChain}>Firmar en preprod con mi billetera</button>
           )}
@@ -626,8 +622,8 @@ function Tablero({ demo, next, view }: { demo: Demo; next: () => void; view: Vie
 }
 
 // ── Ventana simulada de la billetera (conectar → revisar y firmar → listo) ──
-function WalletModal({ demo, set, amount, concept, onDone, onClose }: {
-  demo: Demo; set: (d: Partial<Demo>) => void; amount: string; concept: string; onDone: () => void; onClose: () => void;
+function WalletModal({ demo, set, amount, concept, done = "Pago enviado", onDone, onClose }: {
+  demo: Demo; set: (d: Partial<Demo>) => void; amount: string; concept: string; done?: string; onDone: () => void; onClose: () => void;
 }) {
   const named = demo.wallet === "Eternl" || demo.wallet === "Lace";
   const [wallet, setWallet] = useState<"Eternl" | "Lace" | "">(named ? (demo.wallet as "Eternl" | "Lace") : "");
@@ -651,7 +647,7 @@ function WalletModal({ demo, set, amount, concept, onDone, onClose }: {
         </div>
         {step === "pick" && (
           <div className="d-modal-body">
-            <p className="d-s">¿Con qué billetera pagás?</p>
+            <p className="d-s">¿Con qué billetera firmás?</p>
             {(["Eternl", "Lace"] as const).map((w) => (
               <button key={w} className="d-btn d-bb d-wide" onClick={() => { setWallet(w); setStep("connect"); }}>{w}</button>
             ))}
@@ -685,7 +681,7 @@ function WalletModal({ demo, set, amount, concept, onDone, onClose }: {
         {step === "ok" && (
           <div className="d-modal-body d-center">
             <div className="d-modal-ok">✓</div>
-            <p className="d-s">Pago enviado</p>
+            <p className="d-s">{done}</p>
             <p className="d-n">Queda registrado en Cardano y se confirma en unos segundos.</p>
             <button className="d-btn d-bt d-wide" onClick={() => { onDone(); onClose(); }}>Listo</button>
           </div>
