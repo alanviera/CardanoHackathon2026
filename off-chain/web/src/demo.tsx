@@ -26,7 +26,7 @@ const PHOTO = {
 
 type MonthState = "ent" | "cad" | "pen" | "imp" | "fut";
 const MONTH_LABEL: Record<MonthState, string> = {
-  ent: "Entregado al dueño",
+  ent: "Pagado",
   cad: "Confirmado en Cardano",
   pen: "Pendiente",
   imp: "Impago acreditado",
@@ -588,10 +588,81 @@ function Tablero({ demo, next, view, goEnd }: { demo: Demo; next: () => void; vi
   );
 }
 
+// ── Ventana simulada de la billetera (conectar → revisar y firmar → listo) ──
+function WalletModal({ demo, set, amount, concept, onDone, onClose }: {
+  demo: Demo; set: (d: Partial<Demo>) => void; amount: string; concept: string; onDone: () => void; onClose: () => void;
+}) {
+  const named = demo.wallet === "Eternl" || demo.wallet === "Lace";
+  const [wallet, setWallet] = useState<"Eternl" | "Lace" | "">(named ? (demo.wallet as "Eternl" | "Lace") : "");
+  const [step, setStep] = useState<"pick" | "connect" | "sign" | "busy" | "ok">(named ? "connect" : "pick");
+  useEffect(() => {
+    if (step !== "busy") return;
+    const t = setTimeout(() => setStep("ok"), 1400);
+    return () => clearTimeout(t);
+  }, [step]);
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => e.key === "Escape" && step !== "busy" && onClose();
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [step, onClose]);
+  return (
+    <div className="d-modal-fondo" onClick={() => step !== "busy" && onClose()}>
+      <div className="d-modal" role="dialog" aria-modal="true" aria-label="Billetera" onClick={(e) => e.stopPropagation()}>
+        <div className="d-modal-top">
+          <b>{wallet || "Elegí tu billetera"}</b>
+          <span className="d-n">preprod · maqueta</span>
+        </div>
+        {step === "pick" && (
+          <div className="d-modal-body">
+            <p className="d-s">¿Con qué billetera pagás?</p>
+            {(["Eternl", "Lace"] as const).map((w) => (
+              <button key={w} className="d-btn d-bb d-wide" onClick={() => { setWallet(w); setStep("connect"); }}>{w}</button>
+            ))}
+          </div>
+        )}
+        {step === "connect" && (
+          <div className="d-modal-body">
+            <div className="d-modal-sitio"><Key size={26} /><div><b>Garantía en Cardano</b><span className="d-n">quiere conectarse a tu billetera</span></div></div>
+            <p className="d-n">Va a ver tu dirección y pedirte que firmes. No puede mover fondos sin tu firma.</p>
+            <div className="d-flex d-gap">
+              <button className="d-btn d-bb" onClick={onClose}>Cancelar</button>
+              <button className="d-btn d-bt" onClick={() => { set({ wallet: wallet || "Eternl" }); setStep("sign"); }}>Conectar</button>
+            </div>
+          </div>
+        )}
+        {(step === "sign" || step === "busy") && (
+          <div className="d-modal-body">
+            <p className="d-s">Revisá y firmá</p>
+            <Row k="Enviás" v={amount} strong />
+            <Row k="Concepto" v={concept} />
+            <Row k="Destino" v="Contrato de la garantía · addr_test1…9k2f" />
+            <Row k="Comisión de red" v="≈ 0,18 tADA" />
+            <div className="d-flex d-gap d-mt">
+              <button className="d-btn d-bb" disabled={step === "busy"} onClick={onClose}>Rechazar</button>
+              <button className="d-btn d-bt" disabled={step === "busy"} onClick={() => setStep("busy")}>
+                {step === "busy" ? "Firmando…" : "Firmar"}
+              </button>
+            </div>
+          </div>
+        )}
+        {step === "ok" && (
+          <div className="d-modal-body d-center">
+            <div className="d-modal-ok">✓</div>
+            <p className="d-s">Pago enviado</p>
+            <p className="d-n">Queda registrado en Cardano y se confirma en unos segundos.</p>
+            <button className="d-btn d-bt d-wide" onClick={() => { onDone(); onClose(); }}>Listo</button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 // ── 6A · Pagos ──────────────────────────────────────────────────────────────
 function Pagos({ demo, set, next, view }: { demo: Demo; set: (d: Partial<Demo>) => void; next: () => void; view: ViewRole }) {
   const people = usePeople();
   const tenant = view === "inquilino";
+  const [paying, setPaying] = useState(false);
   const due = demo.months.findIndex((m) => m === "pen");
   const ok = !demo.months.includes("imp");
   function pay() {
@@ -621,12 +692,12 @@ function Pagos({ demo, set, next, view }: { demo: Demo; set: (d: Partial<Demo>) 
       <div className="d-ley">
         <span><i className="e-pen" />Pendiente</span>
         <span><i className="e-cad" />Confirmado en Cardano</span>
-        <span><i className="e-ent" />Entregado al dueño</span>
+        <span><i className="e-ent" />Pagado</span>
         <span><i className="e-imp" />Impago acreditado</span>
       </div>
       <div className="d-flex d-gap d-mt">
         {tenant && due >= 0 && (
-          <button className="d-btn d-bt" onClick={pay}>
+          <button className="d-btn d-bt" onClick={() => setPaying(true)}>
             Pagar {MONTHS_LONG[due]} · {RENT}
           </button>
         )}
@@ -635,6 +706,16 @@ function Pagos({ demo, set, next, view }: { demo: Demo; set: (d: Partial<Demo>) 
         </button>
       </div>
       <p className="d-n d-mt">Sin comisión nuestra. Costos externos de red y conversión, aprox. 9,40 USD.</p>
+      {paying && due >= 0 && (
+        <WalletModal
+          demo={demo}
+          set={set}
+          amount={`${RENT} tUSD`}
+          concept={`Alquiler de ${MONTHS_LONG[due]} · Depto 4.º B`}
+          onDone={pay}
+          onClose={() => setPaying(false)}
+        />
+      )}
     </div>
   );
 }
@@ -653,18 +734,56 @@ function rule(unpaid: boolean[], p: People) {
   if (total === 1) return { cls: "rev", t: "Un impago solo no alcanza", d: `${p.tenant} recibe un aviso para ponerse al día. La garantía sigue intacta.` };
   return { cls: "ok", t: "Todo al día", d: `Al terminar, los 2.025 vuelven a ${p.tenant}.` };
 }
-function Impago({ set, next }: { set: (d: Partial<Demo>) => void; next: () => void }) {
+function Impago({ demo, set, next }: { demo: Demo; set: (d: Partial<Demo>) => void; next: () => void }) {
   // Los pagos se aplican siempre al mes más viejo: no puede quedar un mes suelto sin pagar.
   // Se elige desde qué mes se deja de pagar; ese mes y los siguientes quedan impagos.
   const [from, setFrom] = useState<number | null>(MONTHS.length - 2);
   const unpaid = MONTHS.map((_, k) => from !== null && k >= from);
   const p = usePeople();
   const r = rule(unpaid, p);
+  const imp = demo.months.filter((m) => m === "imp").length;
+  const status =
+    demo.closed === "tenant" ? { cls: "ok", t: `Cerrada · el saldo volvió a ${p.tenant}` }
+    : demo.closed === "owner" ? { cls: "imp", t: `Cerrada · liquidada a ${p.owner}` }
+    : imp >= 2 ? { cls: "imp", t: "Liquidación habilitada" }
+    : imp === 1 ? { cls: "rev", t: "Con un impago" }
+    : demo.funded ? { cls: "ok", t: "Activa · al día" }
+    : demo.accepted ? { cls: "rev", t: "Esperando el depósito" }
+    : { cls: "rev", t: "Pendiente de firma" };
+  const reglas = [
+    `Si se cumple el contrato, el saldo guardado vuelve a ${p.tenant} al terminar.`,
+    `${p.owner} cobra solo si faltan dos meses seguidos de alquiler, acreditados por 2 de 3 verificadores independientes.`,
+    "Un solo mes sin pagar no alcanza. Cada pago cubre primero el mes más viejo.",
+    "Se cobra una sola vez y entero: sin pagos parciales ni doble cobro.",
+    "Con una disputa abierta, la plata no se libera hasta resolverla.",
+    "Si nadie reclama antes de la fecha de fin, el saldo vuelve solo a quien lo depositó.",
+    `Ni ${p.agency} ni nosotros podemos mover la plata por fuera de estas reglas.`,
+  ];
   return (
     <div className="d-pad">
-      <h1 className="d-h d-h-sm">¿Cuándo cobra el dueño?</h1>
+      <div className="d-flex d-between">
+        <div>
+          <h1 className="d-h d-h-sm">Acuerdo GAR-0412</h1>
+          <p className="d-n">Depto 4.º B · garantía en Cardano</p>
+        </div>
+        <span className={`d-tag d-tag-${status.cls === "ok" ? "ok" : status.cls === "imp" ? "imp" : "rev"}`}>{status.t}</span>
+      </div>
+      <div className="d-acuerdo">
+        <div><span>Inicio</span><b>01/12/2026</b></div>
+        <div><span>Fin</span><b>30/11/2027</b></div>
+        <div><span>Inquilino/a</span><b>{p.tenant}</b></div>
+        <div><span>Propietario/a</span><b>{p.owner}</b></div>
+        <div><span>Inmobiliaria</span><b>{p.agency}</b></div>
+        <div className="d-ancho2"><span>Garantía</span><b>2.250 depositados · 2.025 guardados · cubre 2,7 meses</b></div>
+        <div><span>Firmas</span><b>{demo.accepted ? `${p.tenant} y ${p.owner}` : "Pendientes"}</b></div>
+      </div>
+      <h2 className="d-h3">Reglas</h2>
+      <ol className="d-reglas">
+        {reglas.map((x) => <li key={x}>{x}</li>)}
+      </ol>
+      <details className="d-probar">
+      <summary>Probar la regla de impago</summary>
       <p className="d-s">Tocá desde qué mes se deja de pagar.</p>
-      <p className="d-n">Cada pago cubre primero el mes más viejo, así que no puede quedar un mes suelto sin pagar.</p>
       <div className="d-cal">
         {MONTHS.map((m, k) => (
           <button
@@ -694,6 +813,7 @@ function Impago({ set, next }: { set: (d: Partial<Demo>) => void; next: () => vo
           Ver la liquidación como {p.owner}
         </button>
       )}
+      </details>
     </div>
   );
 }
@@ -977,7 +1097,7 @@ export function GuidedDemo({
         )}
         {screen === "tablero" && <Tablero demo={demo} next={next} view={view} goEnd={() => setScreen("vuelve")} />}
         {screen === "pagos" && <Pagos demo={demo} set={set} next={next} view={view} />}
-        {screen === "impago" && <Impago set={set} next={next} />}
+        {screen === "impago" && <Impago demo={demo} set={set} next={next} />}
         {screen === "liquidar" && <Liquidar demo={demo} set={set} next={next} />}
         {screen === "vuelve" && <Vuelve set={set} back={() => setScreen("tablero")} />}
         {screen === "inmo" && <Inmo />}

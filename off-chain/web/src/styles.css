@@ -405,3 +405,39 @@ body { font-size: 17px; }
   .d-app .d-panel { padding: 8px 14px; }
   .d-app .d-guion { padding: 0 12px; }
 }
+
+/* Meses pagados en verde (no rojo: el rojo es solo impago) */
+.e-ent { background: var(--d-verde); color: #fff; }
+.e-cad { background: var(--d-verde-c); color: var(--d-verde); }
+.d-ley i.e-ent { background: var(--d-verde); } .d-ley i.e-cad { background: var(--d-verde-c); }
+
+/* Ventana simulada de la billetera */
+.d-modal-fondo { position: fixed; inset: 0; z-index: 50; background: rgba(17,20,18,.45); display: grid; place-items: center; padding: 16px; animation: d-aparece .2s ease both; }
+.d-modal { width: min(400px, 100%); background: #fff; border-radius: 18px; overflow: hidden; box-shadow: 0 20px 60px rgba(0,0,0,.25); animation: d-sube .3s ease both; }
+.d-modal-top { display: flex; justify-content: space-between; align-items: center; padding: 14px 18px; background: var(--d-tinta); color: #fff; }
+.d-modal-top .d-n { color: #9BA29E; font-size: 13px; }
+.d-modal-body { padding: 18px; display: flex; flex-direction: column; gap: 10px; }
+.d-modal-body .d-flex .d-btn { flex: 1; }
+.d-modal-sitio { display: flex; gap: 12px; align-items: center; background: var(--d-crema); border-radius: 12px; padding: 12px; color: var(--d-t); }
+.d-modal-sitio div { display: flex; flex-direction: column; }
+.d-modal-sitio b { color: var(--d-tinta); }
+.d-modal-ok { width: 56px; height: 56px; border-radius: 50%; background: var(--d-verde-c); color: var(--d-verde); display: grid; place-items: center; font-size: 28px; font-weight: 800; margin: 4px auto 0; }
+.d-center { text-align: center; }
+@keyframes d-aparece { from { opacity: 0; } to { opacity: 1; } }
+
+/* Reglas: el acuerdo, fechas, estado y lista de reglas */
+.d-tag-rev { background: var(--d-ocre-c); color: var(--d-ocre); }
+.d-acuerdo { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 1px; background: var(--d-linea); border: 1px solid var(--d-linea); border-radius: 14px; overflow: hidden; margin: 16px 0 22px; }
+.d-acuerdo div { background: #fff; padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; }
+.d-acuerdo span { font-size: 13px; color: var(--d-t3); }
+.d-acuerdo b { font-size: 16px; color: var(--d-tinta); }
+.d-h3 { font-size: 22px; margin: 0 0 8px; }
+.d-reglas { margin: 0 0 22px; padding-left: 22px; display: flex; flex-direction: column; gap: 8px; font-size: 16.5px; }
+.d-reglas li::marker { color: var(--d-t); font-weight: 800; }
+.d-probar { border-top: 1px solid var(--d-linea); padding-top: 14px; }
+.d-probar summary { cursor: pointer; font-weight: 700; color: var(--d-t); list-style: none; }
+.d-probar summary::before { content: "+ "; }
+.d-probar[open] summary::before { content: "– "; }
+.d-acuerdo { grid-template-columns: repeat(4, 1fr); }
+.d-acuerdo .d-ancho2 { grid-column: span 2; }
+@media (max-width: 760px) { .d-acuerdo { grid-template-columns: 1fr 1fr; } }
