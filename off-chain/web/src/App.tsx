@@ -20,8 +20,12 @@ import {
   importAgreements,
 } from "./storage.js";
 import { availableWallets, connectWallet, type ConnectedWallet } from "./wallet.js";
+import { BrandKey, GuidedDemo, SCREENS, type ScreenId } from "./demo.js";
 
 const BLUEPRINT_OK = hasBundledBlueprint();
+// La app arranca como maqueta con datos ficticios. La pantalla técnica de
+// Alan (billetera y depósito reales en preprod) solo se abre con ?cadena.
+const SHOW_CHAIN = new URLSearchParams(window.location.search).has("cadena");
 
 function ada(lovelace: bigint): string {
   return `${(Number(lovelace) / 1_000_000).toLocaleString("es-AR")} ₳`;
@@ -435,6 +439,25 @@ export default function App() {
   const [connected, setConnected] = useState<ConnectedWallet | null>(null);
   const [agreements, setAgreements] = useState<StoredAgreement[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
+  const [tab, setTab] = useState<"demo" | "chain">("demo");
+  // La landing abre la app en una pantalla concreta con #id (por ejemplo #inmo).
+  const [screen, setScreenState] = useState<ScreenId>(() => {
+    const h = window.location.hash.slice(1);
+    return (SCREENS.some((x) => x.id === h) ? h : "entrar") as ScreenId;
+  });
+  const setScreen = (id: ScreenId) => {
+    setScreenState(id);
+    window.history.replaceState(null, "", `#${id}`);
+  };
+  useEffect(() => {
+    const onHash = () => {
+      const h = window.location.hash.slice(1);
+      if (SCREENS.some((x) => x.id === h)) setScreenState(h as ScreenId);
+    };
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+  const canSignReal = SHOW_CHAIN && BLUEPRINT_OK && HAS_BLOCKFROST_KEY && !!connected;
 
   useEffect(() => setAgreements(loadAgreements()), []);
   const settings = useMemo(() => settingsStatus(), []);
@@ -467,11 +490,28 @@ export default function App() {
   }
 
   return (
-    <div className="shell">
-      <header>
-        <h1>Garantía contractual</h1>
-        <p className="muted">Depósito prefinanciado sobre Cardano · cáscara guiada (demo)</p>
-      </header>
+    <div className={tab === "demo" ? "d-app" : "shell"}>
+      {(tab !== "demo" || SHOW_CHAIN) && <header className="d-top">
+        <a className="d-brand" href="#" onClick={(e) => { e.preventDefault(); setTab("demo"); setScreen("entrar"); }}>
+          <BrandKey size={26} /> Garantía <small>en Cardano</small>
+        </a>
+        {SHOW_CHAIN && <nav className="d-tabs" aria-label="Secciones">
+          <button className={tab === "demo" ? "on" : ""} onClick={() => setTab("demo")}>Demo</button>
+          <button className={tab === "chain" ? "on" : ""} onClick={() => setTab("chain")}>En la cadena (preprod)</button>
+        </nav>}
+      </header>}
+
+      {tab === "demo" ? (
+        <GuidedDemo
+          screen={screen}
+          setScreen={setScreen}
+          connected={connected}
+          onConnect={setConnected}
+          goChain={() => setTab("chain")}
+          canSignReal={canSignReal}
+        />
+      ) : (
+      <>
 
       <NetworkBanner />
 
@@ -534,8 +574,11 @@ export default function App() {
         </>
       )}
 
-      <footer className="muted small">
-        Preprod · la app no custodia ni puede mover el principal · rampa fiat simulada.
+      </>
+      )}
+
+      <footer className="muted small d-foot">
+        Red de prueba Cardano (preprod) · la app no custodia ni puede mover el depósito · pagos en pesos, identidad y verificación de impagos con datos de ejemplo · Cardano™ es marca de Cardano Foundation; proyecto independiente.
       </footer>
     </div>
   );
