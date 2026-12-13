@@ -526,3 +526,6 @@ body { font-size: 17px; }
 .d-reloj-meses button:hover .d-reloj-tip, .d-reloj-meses button:focus-visible .d-reloj-tip { opacity: 1; }
 .d-reloj-meses button:hover, .d-reloj-meses button:focus-visible { transform: none; filter: brightness(.88); }
 .d-reloj-tip { transform: translateX(-50%); }
+.d-reloj-meses .e-ent { background: var(--d-verde); }
+.d-reloj-meses .e-cad { background: #9CC5AF; }
+.d-reloj-meses .e-imp { background: var(--d-rojo); }

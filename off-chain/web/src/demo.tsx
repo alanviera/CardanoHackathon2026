@@ -605,12 +605,12 @@ function Tablero({ demo, next, view }: { demo: Demo; next: () => void; view: Vie
 }
 
 // ── Ventana simulada de la billetera (conectar → revisar y firmar → listo) ──
-function WalletModal({ demo, set, amount, concept, done = "Pago enviado", onDone, onClose }: {
-  demo: Demo; set: (d: Partial<Demo>) => void; amount: string; concept: string; done?: string; onDone: () => void; onClose: () => void;
+function WalletModal({ demo, set, amount, concept, costs, done = "Pago enviado", onDone, onClose }: {
+  demo: Demo; set: (d: Partial<Demo>) => void; amount: string; concept: string; costs?: string; done?: string; onDone: () => void; onClose: () => void;
 }) {
   const named = demo.wallet === "Eternl" || demo.wallet === "Lace";
   const [wallet, setWallet] = useState<"Eternl" | "Lace" | "">(named ? (demo.wallet as "Eternl" | "Lace") : "");
-  const [step, setStep] = useState<"pick" | "connect" | "sign" | "busy" | "ok">(named ? "connect" : "pick");
+  const [step, setStep] = useState<"pick" | "connect" | "sign" | "busy" | "ok">(named ? "sign" : "pick");
   useEffect(() => {
     if (step !== "busy") return;
     const t = setTimeout(() => setStep("ok"), 1400);
@@ -630,7 +630,7 @@ function WalletModal({ demo, set, amount, concept, done = "Pago enviado", onDone
         </div>
         {step === "pick" && (
           <div className="d-modal-body">
-            <p className="d-s">¿Con qué billetera firmás?</p>
+            <p className="d-s">¿Con qué billetera seguís?</p>
             {(["Eternl", "Lace"] as const).map((w) => (
               <button key={w} className="d-btn d-bb d-wide" onClick={() => { setWallet(w); setStep("connect"); }}>{w}</button>
             ))}
@@ -652,7 +652,14 @@ function WalletModal({ demo, set, amount, concept, done = "Pago enviado", onDone
             <Row k="Enviás" v={amount} strong />
             <Row k="Concepto" v={concept} />
             <Row k="Destino" v="Contrato de la garantía · addr_test1…9k2f" />
-            <Row k="Comisión de red" v="≈ 0,18 tADA" />
+            {costs ? (
+              <>
+                <Row k="Costos externos" v={costs} />
+                <p className="d-n">Sin comisión nuestra: es lo que cobran la red de Cardano y la conversión.</p>
+              </>
+            ) : (
+              <Row k="Comisión de red" v="≈ 0,18 tADA" />
+            )}
             <div className="d-flex d-gap d-mt">
               <button className="d-btn d-bb" disabled={step === "busy"} onClick={onClose}>Rechazar</button>
               <button className="d-btn d-bt" disabled={step === "busy"} onClick={() => setStep("busy")}>
@@ -723,17 +730,14 @@ function Pagos({ demo, set, next, view }: { demo: Demo; set: (d: Partial<Demo>) 
             Pagar {MONTHS_LONG[due]} · {RENT}
           </button>
         )}
-        <button className="d-btn d-bb" onClick={next}>
-          {tenant ? "¿Y si no pago?" : view === "propietario" ? "¿Cuándo puedo cobrar?" : "Ver las reglas"}
-        </button>
       </div>
-      <p className="d-n d-mt">Sin comisión nuestra. Costos externos de red y conversión, aprox. 9,40 USD.</p>
       {paying && due >= 0 && (
         <WalletModal
           demo={demo}
           set={set}
           amount={`${RENT} tUSD`}
           concept={`Alquiler de ${MONTHS_LONG[due]} · Depto 4.º B`}
+          costs="≈ 9,40 USD de red y conversión"
           onDone={pay}
           onClose={() => setPaying(false)}
         />
