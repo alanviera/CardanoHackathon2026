@@ -396,7 +396,7 @@ function Firma({ demo, set, label, amount, concept, done, onSigned }: {
         {label}
       </button>
       {open && (
-        <WalletModal demo={demo} set={set} amount={amount} concept={concept} done={done} onDone={onSigned} onClose={() => setOpen(false)} />
+        <WalletModal demo={demo} set={set} amount={amount} concept={concept} done={done} signLabel={label} onDone={onSigned} onClose={() => setOpen(false)} />
       )}
     </div>
   );
@@ -618,8 +618,8 @@ function Tablero({ demo, next, view }: { demo: Demo; next: () => void; view: Vie
 }
 
 // ── Ventana simulada de la billetera (conectar → revisar y firmar → listo) ──
-function WalletModal({ demo, set, amount, concept, costs, done = "Pago enviado", onDone, onClose }: {
-  demo: Demo; set: (d: Partial<Demo>) => void; amount: string; concept: string; costs?: string; done?: string; onDone: () => void; onClose: () => void;
+function WalletModal({ demo, set, amount, concept, costs, done = "Pago enviado", signLabel = "Firmar", onDone, onClose }: {
+  demo: Demo; set: (d: Partial<Demo>) => void; amount: string; concept: string; costs?: string; done?: string; signLabel?: string; onDone: () => void; onClose: () => void;
 }) {
   const named = demo.wallet === "Eternl" || demo.wallet === "Lace";
   const [wallet, setWallet] = useState<"Eternl" | "Lace" | "">(named ? (demo.wallet as "Eternl" | "Lace") : "");
@@ -676,7 +676,7 @@ function WalletModal({ demo, set, amount, concept, costs, done = "Pago enviado",
             <div className="d-flex d-gap d-mt">
               <button className="d-btn d-bb" disabled={step === "busy"} onClick={onClose}>Rechazar</button>
               <button className="d-btn d-bt" disabled={step === "busy"} onClick={() => setStep("busy")}>
-                {step === "busy" ? "Firmando…" : "Firmar"}
+                {step === "busy" ? "Firmando…" : signLabel}
               </button>
             </div>
           </div>
@@ -751,6 +751,7 @@ function Pagos({ demo, set, next, view }: { demo: Demo; set: (d: Partial<Demo>) 
           amount={`${RENT} tUSD`}
           concept={`Alquiler de ${MONTHS_LONG[due]} · Depto 4.º B`}
           costs="≈ 9,40 USD de red y conversión"
+          signLabel="Firmar y pagar"
           onDone={pay}
           onClose={() => setPaying(false)}
         />
