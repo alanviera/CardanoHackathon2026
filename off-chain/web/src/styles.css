@@ -454,3 +454,23 @@ body { font-size: 17px; }
 .d-reloj .d-btn { font-size: 15px; padding: 9px 14px; }
 .d-reloj-min { all: unset; cursor: pointer; position: fixed; right: max(16px, calc((100vw - 1120px) / 2)); bottom: 80px; z-index: 7; background: var(--d-tinta); color: #fff; font-weight: 700; font-size: 14px; border-radius: 99px; padding: 9px 16px; box-shadow: 0 8px 24px rgba(17,20,18,.2); }
 @media (max-width: 760px) { .d-reloj { left: 12px; right: 12px; width: auto; bottom: 74px; } }
+
+/* Simulador: mejor uso del espacio */
+.d-sim2 { align-items: stretch; }
+.d-sim-res { display: flex; flex-direction: column; justify-content: space-between; }
+.d-rapidos { display: flex; gap: 8px; flex-wrap: wrap; }
+.d-rapidos .d-chip { all: unset; cursor: pointer; padding: 7px 14px; border-radius: 99px; border: 1.5px solid #D3CDC3; background: #fff; font-weight: 700; font-size: 14.5px; color: var(--d-t2); }
+.d-rapidos .d-chip:hover { border-color: var(--d-t); color: var(--d-t); }
+.d-rapidos .d-chip.on { background: var(--d-t); border-color: var(--d-t); color: #fff; }
+.d-reparto { margin-top: 4px; }
+.d-reparto-barra { display: flex; height: 14px; border-radius: 99px; overflow: hidden; gap: 2px; }
+.d-reparto-barra i:first-child { background: var(--d-verde); }
+.d-reparto-barra i:last-child { background: var(--d-ocre); }
+.d-reparto-et { display: flex; justify-content: space-between; font-size: 13.5px; color: var(--d-t2); margin-top: 6px; }
+.d-reparto-et i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; }
+.d-reparto-et i.g { background: var(--d-verde); } .d-reparto-et i.c { background: var(--d-ocre); }
+.d-recorrido { list-style: none; margin: 28px 0 0; padding: 22px 0 0; border-top: 1px solid var(--d-linea); display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; counter-reset: r; }
+.d-recorrido li { display: flex; flex-direction: column; gap: 4px; counter-increment: r; }
+.d-recorrido b::before { content: counter(r) " · "; color: var(--d-t); }
+.d-recorrido span { color: var(--d-t2); font-size: 15.5px; line-height: 1.45; }
+@media (max-width: 760px) { .d-recorrido { grid-template-columns: 1fr; gap: 14px; } }

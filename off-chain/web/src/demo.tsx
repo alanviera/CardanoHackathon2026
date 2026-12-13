@@ -202,7 +202,6 @@ const NAME_HINTS: Record<Exclude<Role, "">, { label: string; ac: string; ph: str
 };
 
 function Entrar({ demo, set, next }: { demo: Demo; set: (d: Partial<Demo>) => void; next: () => void }) {
-  const [open, setOpen] = useState(false);
   const [role, setRole] = useState<Role>(demo.role);
   const [name, setName] = useState(demo.name);
   const ok = !!role && name.trim().length > 1;
@@ -254,18 +253,10 @@ function Entrar({ demo, set, next }: { demo: Demo; set: (d: Partial<Demo>) => vo
         ) : (
           <p className="d-n">Elegí tu rol para seguir.</p>
         )}
-        <button className="d-btn d-bt d-big" disabled={!ok} onClick={() => setOpen((o) => !o)}>
-          Conectar mi billetera
-          <small>Eternl o Lace · la garantía queda en Cardano y firmás vos</small>
+        <button className="d-btn d-bt d-big" disabled={!ok} onClick={() => go("")}>
+          Seguir
+          <small>La billetera la conectás recién cuando haya que firmar</small>
         </button>
-        {open && (
-          <div className="d-wallets">
-            {["Eternl", "Lace"].map((w) => (
-              <button key={w} className="d-btn d-bb" onClick={() => go(w as Wallet)}>{w}</button>
-            ))}
-            <p className="d-n">Maqueta: no se conecta ninguna billetera real.</p>
-          </div>
-        )}
       </div>
     </div>
   );
@@ -304,7 +295,22 @@ function Simular({ next }: { next: () => void }) {
             onChange={(e) => setTxt(e.target.value)}
             aria-label="Alquiler mensual en USD"
           />
-          <p className="d-n">Garantía de ejemplo: 3 meses de alquiler. Escribí el monto o mové la barra.</p>
+          <div className="d-rapidos" aria-label="Montos rápidos">
+            {[500, 750, 1000, 1500].map((v) => (
+              <button key={v} className={`d-chip ${rent === v ? "on" : ""}`} onClick={() => setTxt(String(v))}>USD {usd(v)}</button>
+            ))}
+          </div>
+          <p className="d-n">Garantía de ejemplo: 3 meses de alquiler. Escribí el monto, mové la barra o tocá uno.</p>
+          <div className="d-reparto" aria-label="Cómo se reparten los 3 meses">
+            <div className="d-reparto-barra">
+              <i style={{ flex: 9 }} />
+              <i style={{ flex: 1 }} />
+            </div>
+            <div className="d-reparto-et">
+              <span><i className="g" />Guardado · 90 %</span>
+              <span><i className="c" />Costos · 10 %</span>
+            </div>
+          </div>
         </div>
         <div className="d-sim-res">
           <Row k="Ponés (3 meses)" v={`USD ${usd(g)}`} />
@@ -316,6 +322,11 @@ function Simular({ next }: { next: () => void }) {
           <button className="d-btn d-bt" disabled={!rent} onClick={next}>Crear esta garantía</button>
         </div>
       </div>
+      <ol className="d-recorrido" aria-label="Qué pasa con la plata">
+        <li><b>Hoy</b><span>Depositás USD {usd(g)} una sola vez, en vez de pagar un seguro.</span></li>
+        <li><b>Durante el contrato</b><span>Quedan guardados {usd(b)} en Cardano. Nadie los puede mover por fuera de las reglas.</span></li>
+        <li><b>Al terminar</b><span>Si se cumplió, te vuelven los {usd(b)}. Si faltaron dos meses seguidos, los cobra el dueño.</span></li>
+      </ol>
     </div>
   );
 }
