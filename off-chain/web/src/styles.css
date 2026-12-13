@@ -297,3 +297,38 @@ body { font-size: 17px; }
 .d-guion ol button { font-size: 16px; padding: 8px 12px; }
 .d-foot { font-size: 14.5px; color: var(--d-t2); }
 @media (max-width: 760px) { .d-h { font-size: 29px; } .d-pad { padding: 24px 18px; } }
+
+/* 1B · Entrar: tres cartas de rol (se dan vuelta al pasar el mouse o al elegir) */
+.d-cartas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin: 18px 0 20px; }
+.d-carta { all: unset; box-sizing: border-box; cursor: pointer; height: 280px; perspective: 900px; position: relative; border-radius: 18px; }
+.d-carta:focus-visible { outline: 3px solid var(--d-t); outline-offset: 3px; }
+.d-cara, .d-dorso { position: absolute; inset: 0; border-radius: 18px; backface-visibility: hidden; transition: transform .6s cubic-bezier(.4,1.4,.5,1); }
+.d-cara { background: center/cover; display: flex; align-items: flex-end; padding: 12px; }
+.d-cara b { background: #fff; color: var(--d-tinta, #111412); border-radius: 9px; padding: 6px 12px; font-size: 16px; }
+.d-dorso { background: var(--d-t); color: #fff; transform: rotateY(180deg); padding: 18px; font-size: 16px; line-height: 1.4; display: flex; flex-direction: column; }
+.d-dorso b { display: block; font-size: 20px; margin-bottom: 8px; color: var(--d-arena, #F2E3C6); }
+.d-carta:hover .d-cara, .d-carta.on .d-cara { transform: rotateY(-180deg); }
+.d-carta:hover .d-dorso, .d-carta.on .d-dorso { transform: rotateY(0); }
+.d-carta.on { box-shadow: 0 0 0 3px var(--d-t); }
+.d-entrar { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: start; }
+.d-entrar > .d-n, .d-entrar > .d-wallets { grid-column: 1 / -1; margin: 0; }
+.d-entrar .d-btn:disabled { opacity: .45; cursor: not-allowed; }
+@media (max-width: 760px) {
+  .d-cartas { grid-template-columns: 1fr; }
+  .d-carta { height: 150px; }
+  .d-entrar { grid-template-columns: 1fr; }
+}
+
+/* 2A · Simulador en dos columnas, con monto editable */
+.d-sim2 { display: grid; grid-template-columns: 1fr 1.1fr; gap: 28px; align-items: start; margin-top: 18px; }
+.d-sim-in { display: flex; flex-direction: column; gap: 12px; }
+.d-sim-in .d-range { margin: 4px 0 0; width: 100%; }
+.d-monto { display: flex; align-items: center; gap: 10px; border: 1.5px solid #D3CDC3; border-radius: 14px; padding: 8px 16px; background: #fff; }
+.d-monto:focus-within { border-color: var(--d-t); box-shadow: 0 0 0 3px var(--d-t-c); }
+.d-monto span { font-weight: 700; color: var(--d-t3); font-size: 18px; }
+.d-monto input { border: 0; outline: 0; font: 800 38px/1.1 "Figtree", system-ui, sans-serif; color: var(--d-tinta); width: 100%; background: transparent; min-width: 0; }
+.d-sim-res { background: var(--d-crema); border-radius: 18px; padding: 18px 20px; }
+.d-sim-res .d-btn { width: 100%; margin-top: 6px; }
+.d-sim-res .d-btn:disabled { opacity: .45; cursor: not-allowed; }
+@media (max-width: 760px) { .d-sim2 { grid-template-columns: 1fr; gap: 18px; } }
+.d-pad.d-ancho { max-width: none; } .d-ancho .d-cartas .d-carta { height: 300px; }

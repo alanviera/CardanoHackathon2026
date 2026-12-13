@@ -147,20 +147,53 @@ function Row({ k, v, strong }: { k: string; v: React.ReactNode; strong?: boolean
   );
 }
 
-// ── 1A · Entrar ─────────────────────────────────────────────────────────────
+// ── 1B · Entrar: tres cartas, ¿quién sos en este alquiler? ──────────────────
+const ROLES = [
+  {
+    id: "inquilino",
+    label: "Inquilino/a",
+    photo: "https://images.unsplash.com/photo-1758273705867-c7d3d0eac839?w=420&h=540&q=70&fit=crop",
+    back: "Depositás una vez, pagás el alquiler y al terminar el contrato te vuelve el 90 %.",
+  },
+  {
+    id: "propietario",
+    label: "Propietario/a",
+    photo: "https://images.unsplash.com/photo-1626891330731-b918dff0aec0?w=420&h=540&q=70&fit=crop",
+    back: "Ves cada pago. Si faltan dos meses seguidos, la garantía se libera a tu favor.",
+  },
+  {
+    id: "inmobiliaria",
+    label: "Inmobiliaria",
+    photo: "https://images.unsplash.com/photo-1758518729922-3a9e7b62b4c9?w=420&h=540&q=70&fit=crop",
+    back: "Armás la propuesta y seguís tus contratos. Nunca tocás la plata.",
+  },
+] as const;
+
 function Entrar({ next }: { connected: ConnectedWallet | null; onConnect: (w: ConnectedWallet) => void; next: () => void }) {
   const [open, setOpen] = useState(false);
+  const [role, setRole] = useState<string | null>(null);
   return (
-    <div className="d-split">
-      <div className="d-split-art">
-        <div className="d-medal d-late">
-          <span className="d-gira"><Key size={110} /></span>
-        </div>
+    <div className="d-pad d-ancho">
+      <h1 className="d-h">¿Quién sos en este alquiler?</h1>
+      <p className="d-s">Tocá una carta para ver qué podés hacer.</p>
+      <div className="d-cartas">
+        {ROLES.map((r, i) => (
+          <button
+            key={r.id}
+            type="button"
+            className={`d-carta d-sube ${role === r.id ? "on" : ""}`}
+            style={{ animationDelay: `${i * 0.1}s` }}
+            aria-pressed={role === r.id}
+            onClick={() => setRole(r.id)}
+          >
+            <span className="d-cara" style={{ backgroundImage: `url(${r.photo})` }}><b>{r.label}</b></span>
+            <span className="d-dorso"><b>{r.label}</b>{r.back}</span>
+          </button>
+        ))}
       </div>
-      <div className="d-split-body">
-        <h1 className="d-h">Alquilá con una garantía que podés recuperar</h1>
-        <p className="d-s">¿Cómo querés empezar?</p>
-        <button className="d-btn d-bt d-big d-sube" onClick={() => setOpen((o) => !o)}>
+      <div className={`d-entrar ${role ? "on" : ""}`}>
+        <p className="d-n">{role ? "¿Cómo querés entrar?" : "Elegí tu rol para seguir."}</p>
+        <button className="d-btn d-bt d-big" disabled={!role} onClick={() => setOpen((o) => !o)}>
           Con mi billetera
           <small>Eternl o Lace · firmás vos</small>
         </button>
@@ -172,9 +205,9 @@ function Entrar({ next }: { connected: ConnectedWallet | null; onConnect: (w: Co
             <p className="d-n">Maqueta: no se conecta ninguna billetera real.</p>
           </div>
         )}
-        <button className="d-btn d-bb d-big d-sube" style={{ animationDelay: ".12s" }} onClick={next}>
+        <button className="d-btn d-bb d-big" disabled={!role} onClick={next}>
           Sin cripto, con mi mail
-          <small>Pagás en pesos · datos de ejemplo</small>
+          <small>En pesos · datos de ejemplo</small>
         </button>
       </div>
     </div>
@@ -183,40 +216,49 @@ function Entrar({ next }: { connected: ConnectedWallet | null; onConnect: (w: Co
 
 // ── 2A · Simulador ──────────────────────────────────────────────────────────
 function Simular({ next }: { next: () => void }) {
-  const [rent, setRent] = useState(RENT);
+  const [txt, setTxt] = useState(String(RENT));
+  const rent = Math.max(0, Number(txt.replace(/\D/g, "")) || 0);
   const g = rent * 3;
   const c = g * COST_RATE;
   const b = g - c;
-  const coins = Math.round(g / 100);
-  const grey = Math.max(1, Math.round(coins * COST_RATE));
   return (
-    <div className="d-pad">
+    <div className="d-pad d-ancho">
       <h1 className="d-h">¿Cuánto pagás de alquiler?</h1>
-      <div className="d-flex">
-        <input
-          className="d-range"
-          type="range"
-          min={300}
-          max={1500}
-          step={50}
-          value={rent}
-          onChange={(e) => setRent(Number(e.target.value))}
-          aria-label="Alquiler mensual en USD"
-        />
-        <b className="d-m d-m-md"><small>USD</small>{usd(rent)}</b>
+      <div className="d-sim2">
+        <div className="d-sim-in">
+          <label className="d-n" htmlFor="d-alq">Alquiler por mes</label>
+          <div className="d-monto">
+            <span>USD</span>
+            <input
+              id="d-alq"
+              inputMode="numeric"
+              value={txt}
+              onChange={(e) => setTxt(e.target.value.replace(/\D/g, "").slice(0, 6))}
+              onBlur={() => setTxt(String(rent || RENT))}
+            />
+          </div>
+          <input
+            className="d-range"
+            type="range"
+            min={200}
+            max={3000}
+            step={50}
+            value={Math.min(3000, Math.max(200, rent))}
+            onChange={(e) => setTxt(e.target.value)}
+            aria-label="Alquiler mensual en USD"
+          />
+          <p className="d-n">Garantía de ejemplo: 3 meses de alquiler. Escribí el monto o mové la barra.</p>
+        </div>
+        <div className="d-sim-res">
+          <Row k="Ponés (3 meses)" v={`USD ${usd(g)}`} />
+          <Row k="Costos, 10 % (hipótesis)" v={`− ${usd(c)}`} />
+          <Row k="Guardado, te vuelve al final" v={usd(b)} strong />
+          <p className="d-n">
+            Cubre <b>{nf1.format(rent ? b / rent : 0)}</b> meses de alquiler. Sin rendimientos. Los costos se descuentan, no se suman.
+          </p>
+          <button className="d-btn d-bt" disabled={!rent} onClick={next}>Crear esta garantía</button>
+        </div>
       </div>
-      <div className="d-coins" aria-hidden="true">
-        {Array.from({ length: coins }, (_, k) => (
-          <i key={k} className={k >= coins - grey ? "c" : ""} />
-        ))}
-      </div>
-      <Row k="Ponés (3 meses)" v={`USD ${usd(g)}`} />
-      <Row k="Costos, 10 % (hipótesis)" v={`− ${usd(c)}`} />
-      <Row k="Guardado, te vuelve al final" v={usd(b)} strong />
-      <p className="d-n">
-        Cubre <b>{nf1.format(b / rent)}</b> meses de alquiler. Sin rendimientos. Los costos se descuentan, no se suman.
-      </p>
-      <button className="d-btn d-bt" onClick={next}>Crear esta garantía</button>
     </div>
   );
 }
