@@ -21,7 +21,7 @@ const usd = (n: number) => nf.format(Math.round(n));
 const PHOTO = {
   lucia: "https://images.unsplash.com/photo-1758273705867-c7d3d0eac839?w=400&q=70&fit=crop",
   jorge: "https://images.unsplash.com/photo-1757690927997-b9872fb49cbf?w=400&q=70&fit=crop",
-  inmo: "https://images.unsplash.com/photo-1774534431409-6a36a4229ade?w=400&q=70&fit=crop",
+  inmo: "https://images.unsplash.com/photo-1770199105692-9e52ff137cad?w=400&q=70&fit=crop",
 };
 
 type MonthState = "ent" | "cad" | "pen" | "imp" | "fut";
@@ -43,6 +43,12 @@ type Demo = {
   accepted: boolean;
   funded: boolean;
   closed: "" | "owner" | "tenant";
+  plazo: number; // duración del contrato en meses
+};
+// Fin del contrato: empieza el 01/12/2026 y termina el último día del mes N.
+const finDe = (plazo: number) => {
+  const d = new Date(2026, 11 + plazo, 0);
+  return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
 };
 
 const START: Demo = {
@@ -53,6 +59,7 @@ const START: Demo = {
   accepted: false,
   funded: false,
   closed: "",
+  plazo: 24,
 };
 const KEY = "garantia.demo.v1";
 function loadDemo(): Demo {
@@ -61,6 +68,7 @@ function loadDemo(): Demo {
     const d = raw ? { ...START, ...(JSON.parse(raw) as Partial<Demo>) } : START;
     if (!Array.isArray(d.months) || d.months.length !== 12) d.months = START.months;
     if (typeof d.name !== "string") d.name = "";
+    if (typeof d.plazo !== "number" || d.plazo < 1) d.plazo = START.plazo;
     d.closed = "";
     return d;
   } catch {
@@ -190,7 +198,7 @@ const ROLES = [
   {
     id: "inmobiliaria",
     label: "Inmobiliaria",
-    photo: "https://images.unsplash.com/photo-1774534431409-6a36a4229ade?w=420&h=540&q=70&fit=crop",
+    photo: "https://images.unsplash.com/photo-1770199105692-9e52ff137cad?w=420&h=540&q=70&fit=crop",
     back: "Armás la propuesta y seguís tus contratos. Nunca tocás la plata.",
   },
 ] as const;
@@ -253,18 +261,28 @@ function Entrar({ demo, set, next }: { demo: Demo; set: (d: Partial<Demo>) => vo
         ) : (
           <p className="d-n">Elegí tu rol para seguir.</p>
         )}
-        <button className="d-btn d-bt d-big" disabled={!ok} onClick={() => go("")}>
-          Seguir
-          <small>La billetera la conectás recién cuando haya que firmar</small>
-        </button>
+        <Seguir disabled={!ok} onClick={() => go("")} note="La billetera la conectás recién cuando haya que firmar." />
       </div>
     </div>
   );
 }
 
+// ── Botón genérico para avanzar en los pasos del inicio ─────────────────────
+function Seguir({ onClick, disabled, note, children = "Seguir" }: { onClick: () => void; disabled?: boolean; note?: string; children?: ReactNode }) {
+  return (
+    <div className="d-seguir">
+      <button className="d-btn d-bt" disabled={disabled} onClick={onClick}>{children}</button>
+      {note && <p className="d-n">{note}</p>}
+    </div>
+  );
+}
+
 // ── 2A · Simulador ──────────────────────────────────────────────────────────
-function Simular({ next }: { next: () => void }) {
+function Simular({ demo, set, next }: { demo: Demo; set: (d: Partial<Demo>) => void; next: () => void }) {
   const [txt, setTxt] = useState(String(RENT));
+  const plazo = demo.plazo;
+  const otro = ![12, 24, 36].includes(plazo);
+  const [otroTxt, setOtroTxt] = useState(otro ? String(plazo) : "48");
   const rent = Math.max(0, Number(txt.replace(/\D/g, "")) || 0);
   const g = rent * 3;
   const c = g * COST_RATE;
@@ -301,6 +319,28 @@ function Simular({ next }: { next: () => void }) {
             ))}
           </div>
           <p className="d-n">Garantía de ejemplo: 3 meses de alquiler. Escribí el monto, mové la barra o tocá uno.</p>
+          <label className="d-n d-mt">Duración del contrato</label>
+          <div className="d-rapidos" aria-label="Duración del contrato">
+            {[12, 24, 36].map((m) => (
+              <button key={m} className={`d-chip ${plazo === m ? "on" : ""}`} onClick={() => set({ plazo: m })}>{m} meses</button>
+            ))}
+            <button className={`d-chip ${otro ? "on" : ""}`} onClick={() => set({ plazo: Number(otroTxt) || 48 })}>Otro</button>
+            {otro && (
+              <span className="d-plazo-otro">
+                <input
+                  inputMode="numeric"
+                  aria-label="Meses de contrato"
+                  value={otroTxt}
+                  onChange={(e) => {
+                    const v = e.target.value.replace(/\D/g, "").slice(0, 3);
+                    setOtroTxt(v);
+                    if (Number(v) > 0) set({ plazo: Number(v) });
+                  }}
+                />
+                meses
+              </span>
+            )}
+          </div>
           <div className="d-reparto" aria-label="Cómo se reparten los 3 meses">
             <div className="d-reparto-barra">
               <i style={{ flex: 9 }} />
@@ -313,20 +353,21 @@ function Simular({ next }: { next: () => void }) {
           </div>
         </div>
         <div className="d-sim-res">
+          <Row k="Contrato" v={`${plazo} meses · hasta ${finDe(plazo)}`} />
           <Row k="Ponés (3 meses)" v={`USD ${usd(g)}`} />
           <Row k="Costos, 10 % (hipótesis)" v={`− ${usd(c)}`} />
           <Row k="Guardado, te vuelve al final" v={usd(b)} strong />
           <p className="d-n">
             Cubre <b>{nf1.format(rent ? b / rent : 0)}</b> meses de alquiler. Sin rendimientos. Los costos se descuentan, no se suman.
           </p>
-          <button className="d-btn d-bt" disabled={!rent} onClick={next}>Crear esta garantía</button>
         </div>
       </div>
       <ol className="d-recorrido" aria-label="Qué pasa con la plata">
         <li><b>Hoy</b><span>Depositás USD {usd(g)} una sola vez, en vez de pagar un seguro.</span></li>
-        <li><b>Durante el contrato</b><span>Quedan guardados {usd(b)} en Cardano. Nadie los puede mover por fuera de las reglas.</span></li>
+        <li><b>Durante los {plazo} meses</b><span>Quedan guardados {usd(b)} en Cardano. Nadie los puede mover por fuera de las reglas.</span></li>
         <li><b>Al terminar</b><span>Si se cumplió, te vuelven los {usd(b)}. Si faltaron dos meses seguidos, los cobra el dueño.</span></li>
       </ol>
+      <Seguir disabled={!rent} onClick={next} />
     </div>
   );
 }
@@ -464,9 +505,9 @@ function Aceptar({ demo, set, next }: { demo: Demo; set: (d: Partial<Demo>) => v
             <Llave name={people.owner} on={ownerOn} note={ownerOn ? (me === "owner" ? "firmaste recién" : "aceptó el 28/11") : me === "owner" ? "falta tu firma" : "falta su firma"} />
           </div>
           {me === "agency" ? (
-            <button className="d-btn d-bt d-wide" onClick={() => { set({ accepted: true }); next(); }}>{c.cta}</button>
+            <Seguir onClick={() => { set({ accepted: true }); next(); }}>{c.cta}</Seguir>
           ) : signed ? (
-            <button className="d-btn d-bt d-wide" onClick={next}>Seguir</button>
+            <Seguir onClick={next} />
           ) : (
             <Firma demo={demo} set={set} label="Poner mi llave y aceptar" onSigned={onSigned} />
           )}
@@ -522,7 +563,7 @@ function Financiar({
               <span className="d-tag d-tag-ok">Confirmado en Cardano</span>
             </div>
           </div>
-          <button className="d-btn d-bt d-mt" onClick={next}>Ver mi garantía</button>
+          <Seguir onClick={next}>Ver mi garantía</Seguir>
         </div>
       ) : (
       <>
@@ -582,7 +623,7 @@ function Tablero({ demo, next, view }: { demo: Demo; next: () => void; view: Vie
         <Row k={owner ? "Próximo cobro de alquiler" : "Próximo pago"} v={due >= 0 ? `10/${String(((due + 11) % 12) + 1).padStart(2, "0")} · ${RENT}` : "—"} />
         <Row k="Meses al día" v={`${paid} de 12`} />
         <Row k={owner ? "Depositado / costos" : "Pusiste / costos"} v="2.250 / 225" />
-        <Row k="Renovación" v="01/12/2027" />
+        <Row k="Fin del contrato" v={finDe(demo.plazo)} />
         <button className="d-btn d-bt d-mt" onClick={next}>{owner ? "Ver los pagos" : "Ver mis pagos"}</button>
       </div>
     </div>
@@ -776,7 +817,7 @@ function Impago({ demo, set, next }: { demo: Demo; set: (d: Partial<Demo>) => vo
       </div>
       <div className="d-acuerdo">
         <div><span>Inicio</span><b>01/12/2026</b></div>
-        <div><span>Fin</span><b>30/11/2027</b></div>
+        <div><span>Fin</span><b>{finDe(demo.plazo)} · {demo.plazo} meses</b></div>
         <div><span>Inquilino/a</span><b>{p.tenant}</b></div>
         <div><span>Propietario/a</span><b>{p.owner}</b></div>
         <div><span>Inmobiliaria</span><b>{p.agency}</b></div>
@@ -973,7 +1014,7 @@ function Reloj({ demo, set, onEnd }: { demo: Demo; set: (d: Partial<Demo>) => vo
       <div className="d-reloj-meses" aria-hidden="true">
         {demo.months.map((m, k) => <i key={k} className={`e-${m}`} title={MONTHS[k]} />)}
       </div>
-      <div className="d-reloj-et"><span>01/12/2026</span><span>30/11/2027</span></div>
+      <div className="d-reloj-et"><span>01/12/2026</span><span>primer año</span></div>
       {done ? (
         <button className="d-btn d-bt d-wide" onClick={onEnd}>Ver el cierre</button>
       ) : imp ? (
@@ -1188,7 +1229,7 @@ function GuidedDemoInner({
           </div>
         )}
         {screen === "entrar" && <Entrar demo={demo} set={set} next={next} />}
-        {screen === "simular" && <Simular next={next} />}
+        {screen === "simular" && <Simular demo={demo} set={set} next={next} />}
         {screen === "aceptar" && <Aceptar demo={demo} set={set} next={next} />}
         {screen === "financiar" && (
           <Financiar demo={demo} set={set} next={next} goChain={goChain} canSignReal={canSignReal} />
