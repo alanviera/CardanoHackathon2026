@@ -1114,7 +1114,7 @@ const SITUACION = [
 ] as const;
 const HONORARIO = 0.05; // hipótesis: 5 % del alquiler por administrar
 // Valores del mes anterior (abril), de ejemplo, para mostrar la diferencia.
-const ABRIL = { activos: 3, garantias: 6345, alquileres: 3770, honor: 188.5 };
+const ABRIL = { activos: 3, garantias: 6345, alquileres: 3130, honor: 156.5 };
 function Delta({ now, prev, money = true }: { now: number; prev: number; money?: boolean }) {
   const d = now - prev;
   if (Math.abs(d) < 0.5) return <span className="d-delta igual">= sin cambios vs. abril</span>;
