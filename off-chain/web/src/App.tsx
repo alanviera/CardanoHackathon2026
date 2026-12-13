@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { hasBundledBlueprint } from "../../src/contract.js";
 import type { AgreementTerms } from "../../src/contract.js";
-import { CARDANO_NETWORK, HAS_PROVIDER_KEY, IS_PREPROD, PROVIDER_LABEL } from "./config.js";
+import { CARDANO_NETWORK, HAS_PROVIDER_KEY, IS_PREPROD, PROVIDER_LABEL, SHOW_CHAIN } from "./config.js";
 import {
   buildTerms,
   makeContract,
@@ -25,8 +25,8 @@ import { errorText, Spinner, toast, Toaster } from "./toast.js";
 
 const BLUEPRINT_OK = hasBundledBlueprint();
 // La app arranca como maqueta con datos ficticios. La pantalla técnica de
-// Alan (billetera y depósito reales en preprod) solo se abre con ?cadena.
-const SHOW_CHAIN = new URLSearchParams(window.location.search).has("cadena");
+// Alan (billetera y depósito reales en preprod) solo se abre con CADENA=1
+// en el entorno (.env.local), no desde la URL.
 
 function ada(lovelace: bigint): string {
   return `${(Number(lovelace) / 1_000_000).toLocaleString("es-AR")} ₳`;
@@ -519,18 +519,16 @@ export default function App() {
     });
   }
 
-  return (
-    <div className={tab === "demo" ? "d-app" : "shell"}>
-      {(tab !== "demo" || SHOW_CHAIN) && <header className="d-top">
-        <a className="d-brand" href="#" onClick={(e) => { e.preventDefault(); setTab("demo"); setScreen("entrar"); }}>
-          <BrandKey size={26} /> Garantía <small>en Cardano</small>
-        </a>
-        {SHOW_CHAIN && <nav className="d-tabs" aria-label="Secciones">
-          <button className={tab === "demo" ? "on" : ""} onClick={() => setTab("demo")}>Demo</button>
-          <button className={tab === "chain" ? "on" : ""} onClick={() => setTab("chain")}>En la cadena (preprod)</button>
-        </nav>}
-      </header>}
+  // Con CADENA=1, el selector Demo / En la cadena vive en la barra de la app.
+  const modo = SHOW_CHAIN ? (
+    <nav className="d-seg d-modo" aria-label="Modo">
+      <button className={tab === "demo" ? "on" : ""} aria-pressed={tab === "demo"} onClick={() => setTab("demo")}>Demo</button>
+      <button className={tab === "chain" ? "on" : ""} aria-pressed={tab === "chain"} onClick={() => setTab("chain")}>En la cadena</button>
+    </nav>
+  ) : null;
 
+  return (
+    <div className={tab === "demo" ? "d-app" : "d-app c-app"}>
       {tab === "demo" ? (
         <GuidedDemo
           screen={screen}
@@ -539,9 +537,18 @@ export default function App() {
           onConnect={setConnected}
           goChain={() => setTab("chain")}
           canSignReal={canSignReal}
+          barraExtra={modo}
         />
       ) : (
-      <>
+      <div className="d-frame">
+        <div className="d-barra">
+          <a className="d-home" href="/" title="Inicio"><b><BrandKey size={20} /> Garantía <small>en Cardano</small></b></a>
+          {modo}
+          <span className="d-r">Red de prueba · {CARDANO_NETWORK}</span>
+        </div>
+        <div className="d-scroll"><div className="d-scroll-in"><div className="d-pad c-col">
+        <h1 className="d-h">En la cadena</h1>
+        <p className="d-s">Acá la billetera y el depósito son reales, en la red de prueba de Cardano.</p>
 
       <NetworkBanner />
 
@@ -605,7 +612,8 @@ export default function App() {
         </>
       )}
 
-      </>
+        </div></div></div>
+      </div>
       )}
 
       <footer className="muted small d-foot">

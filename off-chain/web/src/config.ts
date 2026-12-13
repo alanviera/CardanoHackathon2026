@@ -3,7 +3,7 @@
 // PROVIDER and its endpoint credential, plus CARDANO_NETWORK. The secret
 // MNEMONIC / ROLE_* values in off-chain/.env are never read here or bundled.
 //
-// The real (?cadena) on-chain path needs a Cardano data provider that can both
+// The real (CADENA=1) on-chain path needs a Cardano data provider that can both
 // read the chain and EVALUATE Plutus scripts (the Fund mint + every spend).
 // Default: Demeter — a Blockfrost-compatible endpoint, the hackathon's free
 // provider, the SAME one the off-chain CLI uses (off-chain/src/node.ts). The
@@ -29,6 +29,13 @@ declare const __BLOCKFROST_PROJECT_ID__: string;
 declare const __DEMETER_API_KEY__: string;
 declare const __KOIOS_TOKEN__: string;
 declare const __CARDANO_NETWORK__: string;
+declare const __CADENA__: string;
+
+/** Shows the real on-chain tab next to the guided demo. Set CADENA=1 in the env. */
+export const SHOW_CHAIN = ["1", "true", "si", "sí", "on"].includes(
+  // A dev server started before the flag existed does not define it yet.
+  (typeof __CADENA__ === "string" ? __CADENA__ : "").trim().toLowerCase(),
+);
 
 export const CARDANO_NETWORK = (__CARDANO_NETWORK__ || "preprod").toLowerCase();
 

@@ -139,10 +139,11 @@ just frontend          # = just -f off-chain/Justfile frontend  → Vite dev ser
   buttons ("Ingresar con Eternl/Lace" and the "Billetera → Conectar" dialog) are
   **also simulated**: they never open the extension, and the address shown is a
   placeholder.
-- **`http://localhost:5173/app/?cadena`** opens the **real on-chain path**: connect a
+- **`CADENA=1`** in `.env.local` (then restart `just frontend`) adds the **"En la
+  cadena"** switch to the app bar. It opens the **real on-chain path**: connect a
   CIP-30 wallet (Eternl, Lace, …) on **preprod**, set the terms, and **fund a real
   agreement** via MeshJS. The app signs with *your* wallet; it holds no key.
-  This tab ("En la cadena (preprod)") is the **only** place a wallet is really
+  This tab ("En la cadena") is the **only** place a wallet is really
   connected. A dApp cannot switch a wallet's network (CIP-30), so **set the
   wallet to preprod before connecting** (Lace: Settings → Network → Preprod;
   Eternl: use a Pre-Production account). The app shows the wallet's network but
@@ -246,7 +247,7 @@ just -f off-chain/Justfile fund <lovelace> [secs]   # fund a real preprod agreem
 ## What is real vs simulated
 
 - **Real (on-chain):** the validator and its rules; the state NFT; `Fund` and
-  every lifecycle transition; the local Yaci end-to-end runs; the `?cadena`
+  every lifecycle transition; the local Yaci end-to-end runs; the `CADENA=1`
   frontend path and the off-chain CLI against preprod.
 - **Simulated (labelled sample data):** the guided demo's fiat on-ramp, peso/USD
   payments, tenant identity, non-payment detection, and its wallet sign-in /
