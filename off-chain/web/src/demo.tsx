@@ -1794,13 +1794,18 @@ const TODOS = [
   { c: "ok", cod: "GAR-0402", own: "Elena S.", d: "Bv. Oroño 1200, 5.º", inq: "Tomás G.", alq: 820, gar: 2214, mes: 3, pl: 24, t: "Al día", inmo: "Estudio Norte" },
   { c: "ok", cod: "GAR-0409", own: "Marcos B.", d: "Pellegrini 455, 2.º", inq: "Julia K.", alq: 700, gar: 1890, mes: 8, pl: 12, t: "Al día", inmo: "Estudio Norte" },
   { c: "imp", cod: "GAR-0377", own: "Inés T.", d: "Colón 980, 1.º", inq: "Ramiro P.", alq: 560, gar: 1512, mes: 10, pl: 24, t: "Atender", inmo: "Propiedades Centro" },
-  { c: "ok", cod: "GAR-0418", own: "Luis A.", d: "Buenos Aires 77", inq: "Paula V.", alq: 500, gar: 1350, mes: 2, pl: 24, t: "Al día", inmo: "Rentas del Valle" },
+  { c: "ok", cod: "GAR-0418", own: "Luis A.", d: "Buenos Aires 77", inq: "Paula V.", alq: 500, gar: 1350, mes: 1, pl: 24, t: "Al día", inmo: "Rentas del Valle" },
 ];
 const RECLAMOS = [
   { id: "R-031", cod: "GAR-0397", inmo: "Inmobiliaria Sur", de: "Sofía L.", motivo: "Dice que pagó abril y no figura acreditado.", dias: 1, est: "Abierto" },
   { id: "R-028", cod: "GAR-0377", inmo: "Propiedades Centro", de: "Inés T.", motivo: "Pide liquidar la garantía por dos meses impagos.", dias: 4, est: "Abierto" },
   { id: "R-019", cod: "GAR-0365", inmo: "Inmobiliaria Sur", de: "Ana M.", motivo: "Pago en pesos acreditado con otra cotización.", dias: 18, est: "Resuelto" },
 ];
+// Ganancia de la plataforma (hipótesis): 4 % de cada garantía, cobrado una vez al firmar.
+// «gar» es lo guardado (el 90 %), así que la garantía completa es gar / 0,9.
+const PLATAFORMA = 0.04;
+const comision = (gar: number) => (gar / 0.9) * PLATAFORMA;
+const ABRIL_ADMIN = { enCurso: 7, usuarios: 14, ganancia: 0 };
 function AdminCab({ titulo, sub }: { titulo: string; sub: string }) {
   return (
     <div>
@@ -1813,6 +1818,15 @@ function AdminGeneral() {
   const [filtro, setFiltro] = useState("Todas");
   const lista = TODOS.filter((r) => filtro === "Todas" || r.inmo === filtro);
   const fondos = INMOS.reduce((a, b) => a + b.fondos, 0);
+  const enCurso = TODOS.filter((r) => r.mes > 0);
+  const pendientes = TODOS.length - enCurso.length;
+  const inquilinos = new Set(enCurso.map((r) => r.inq)).size;
+  const duenos = new Set(enCurso.map((r) => r.own)).size;
+  const usuarios = inquilinos + duenos;
+  const nuevos = enCurso.filter((r) => r.mes === 1);
+  const gananciaMes = nuevos.reduce((a, r) => a + comision(r.gar), 0);
+  const gananciaTotal = enCurso.reduce((a, r) => a + comision(r.gar), 0);
+  const porUsuario = usuarios ? gananciaTotal / usuarios : 0;
   return (
     <div className="d-pad">
       <AdminCab titulo="Vista general" sub="Mayo 2027 · todas las inmobiliarias · datos de ejemplo" />
@@ -1821,6 +1835,14 @@ function AdminGeneral() {
         <div><span>Fondos en garantía</span><b>{usd(fondos)} tUSD</b><small>en Cardano · nadie los puede mover</small></div>
         <div><span>Impagos abiertos</span><b>{TODOS.filter((r) => r.c === "imp").length}</b><small>2 meses seguidos</small></div>
         <div><span>Reclamos abiertos</span><b>{RECLAMOS.filter((r) => r.est === "Abierto").length}</b><small>Verificadores: 3 activos</small></div>
+      </div>
+      <h2 className="d-admin-sub">Ganancias de la plataforma</h2>
+      <p className="d-n d-admin-nota">Hipótesis: la plataforma cobra el 4 % de cada garantía, una sola vez, al firmar.</p>
+      <div className="d-pago-res d-sit-res d-admin-kpi">
+        <div><span>Contratos en curso</span><b>{enCurso.length}</b><Delta now={enCurso.length} prev={ABRIL_ADMIN.enCurso} money={false} /><small>{`${pendientes} sin firmar todavía`}</small></div>
+        <div><span>Usuarios activos del mes</span><b>{usuarios}</b><Delta now={usuarios} prev={ABRIL_ADMIN.usuarios} money={false} /><small>{`${inquilinos} inquilinos · ${duenos} propietarios`}</small></div>
+        <div><span>Ganancia del mes</span><b>{usd(gananciaMes)} tUSD</b><Delta now={gananciaMes} prev={ABRIL_ADMIN.ganancia} /><small>{`${nuevos.length} ${nuevos.length === 1 ? "garantía nueva" : "garantías nuevas"} en mayo`}</small></div>
+        <div><span>Ganancia acumulada</span><b>{usd(gananciaTotal)} tUSD</b><small>{`${usd(porUsuario)} tUSD por usuario activo`}</small></div>
       </div>
       <div className="d-flex d-gap d-admin-filtro">
         <span className="d-n">Inmobiliaria</span>
