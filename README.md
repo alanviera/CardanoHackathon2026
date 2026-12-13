@@ -165,7 +165,7 @@ DEMETER_API_KEY=...       # free preprod key from https://demeter.run (same key 
 
 Only these **public** values are bundled. Secrets (role mnemonics) live in
 `off-chain/.env` (git-ignored) and are **never** read or shipped to the browser.
-The ADA principal has a **2 ₳ minimum** (the state-NFT output must cover the
+The ADA principal has a **5 ₳ minimum** (the state-NFT output must cover the
 ledger's min-ADA).
 
 ---
