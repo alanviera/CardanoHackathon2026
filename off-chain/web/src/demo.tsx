@@ -3,7 +3,7 @@
 // "En la cadena" tab of App.tsx and are untouched.
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { availableWallets, connectWallet, type ConnectedWallet } from "./wallet.js";
+import type { ConnectedWallet } from "./wallet.js";
 
 // ── Numbers of the example (Alan's spec 3) ───────────────────────────────────
 export const RENT = 750;
@@ -148,29 +148,8 @@ function Row({ k, v, strong }: { k: string; v: React.ReactNode; strong?: boolean
 }
 
 // ── 1A · Entrar ─────────────────────────────────────────────────────────────
-function Entrar({
-  connected,
-  onConnect,
-  next,
-}: {
-  connected: ConnectedWallet | null;
-  onConnect: (w: ConnectedWallet) => void;
-  next: () => void;
-}) {
+function Entrar({ next }: { connected: ConnectedWallet | null; onConnect: (w: ConnectedWallet) => void; next: () => void }) {
   const [open, setOpen] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-  const wallets = useMemo(() => availableWallets(), [open]);
-
-  async function connect(name: string) {
-    setErr(null);
-    try {
-      onConnect(await connectWallet(name));
-      next();
-    } catch (e) {
-      setErr(e instanceof Error ? e.message : String(e));
-    }
-  }
-
   return (
     <div className="d-split">
       <div className="d-split-art">
@@ -181,36 +160,22 @@ function Entrar({
       <div className="d-split-body">
         <h1 className="d-h">Alquilá con una garantía que podés recuperar</h1>
         <p className="d-s">¿Cómo querés empezar?</p>
-        {connected ? (
-          <div className="d-note d-note-ok">
-            Billetera conectada: <b>{connected.name}</b>
-            <button className="d-btn d-bt" onClick={next}>Seguir</button>
+        <button className="d-btn d-bt d-big d-sube" onClick={() => setOpen((o) => !o)}>
+          Con mi billetera
+          <small>Eternl o Lace · firmás vos</small>
+        </button>
+        {open && (
+          <div className="d-wallets">
+            {["Eternl", "Lace"].map((w) => (
+              <button key={w} className="d-btn d-bb" onClick={next}>{w}</button>
+            ))}
+            <p className="d-n">Maqueta: no se conecta ninguna billetera real.</p>
           </div>
-        ) : (
-          <>
-            <button className="d-btn d-bt d-big d-sube" onClick={() => setOpen((o) => !o)}>
-              Con mi billetera
-              <small>Eternl o Lace · firmás vos</small>
-            </button>
-            {open && (
-              <div className="d-wallets">
-                {wallets.length === 0 && (
-                  <p className="d-n">No encontramos billeteras en este navegador. Instalá Eternl o Lace en preprod.</p>
-                )}
-                {wallets.map((w) => (
-                  <button key={w.name} className="d-btn d-bb" onClick={() => connect(w.name)}>
-                    {w.icon && <img src={w.icon} alt="" width={18} height={18} />} {w.name}
-                  </button>
-                ))}
-                {err && <p className="d-warn">{err}</p>}
-              </div>
-            )}
-            <button className="d-btn d-bb d-big d-sube" style={{ animationDelay: ".12s" }} onClick={next}>
-              Sin cripto, con mi mail
-              <small>Pagás en pesos · datos de ejemplo</small>
-            </button>
-          </>
         )}
+        <button className="d-btn d-bb d-big d-sube" style={{ animationDelay: ".12s" }} onClick={next}>
+          Sin cripto, con mi mail
+          <small>Pagás en pesos · datos de ejemplo</small>
+        </button>
       </div>
     </div>
   );

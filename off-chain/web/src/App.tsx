@@ -23,6 +23,9 @@ import { availableWallets, connectWallet, type ConnectedWallet } from "./wallet.
 import { BrandKey, GuidedDemo, type ScreenId } from "./demo.js";
 
 const BLUEPRINT_OK = hasBundledBlueprint();
+// La app arranca como maqueta con datos ficticios. La pantalla técnica de
+// Alan (billetera y depósito reales en preprod) solo se abre con ?cadena.
+const SHOW_CHAIN = new URLSearchParams(window.location.search).has("cadena");
 
 function ada(lovelace: bigint): string {
   return `${(Number(lovelace) / 1_000_000).toLocaleString("es-AR")} ₳`;
@@ -438,7 +441,7 @@ export default function App() {
   const [selected, setSelected] = useState<string | null>(null);
   const [tab, setTab] = useState<"demo" | "chain">("demo");
   const [screen, setScreen] = useState<ScreenId>("entrar");
-  const canSignReal = BLUEPRINT_OK && HAS_BLOCKFROST_KEY && !!connected;
+  const canSignReal = SHOW_CHAIN && BLUEPRINT_OK && HAS_BLOCKFROST_KEY && !!connected;
 
   useEffect(() => setAgreements(loadAgreements()), []);
   const settings = useMemo(() => settingsStatus(), []);
@@ -476,10 +479,10 @@ export default function App() {
         <a className="d-brand" href="#" onClick={(e) => { e.preventDefault(); setTab("demo"); setScreen("entrar"); }}>
           <BrandKey size={26} /> Garantía <small>en Cardano</small>
         </a>
-        <nav className="d-tabs" aria-label="Secciones">
+        {SHOW_CHAIN && <nav className="d-tabs" aria-label="Secciones">
           <button className={tab === "demo" ? "on" : ""} onClick={() => setTab("demo")}>Demo</button>
           <button className={tab === "chain" ? "on" : ""} onClick={() => setTab("chain")}>En la cadena (preprod)</button>
-        </nav>
+        </nav>}
       </header>
 
       {tab === "demo" ? (
