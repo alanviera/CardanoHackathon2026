@@ -184,7 +184,7 @@ function Entrar({ next }: { connected: ConnectedWallet | null; onConnect: (w: Co
 // ── 2A · Simulador ──────────────────────────────────────────────────────────
 function Simular({ next }: { next: () => void }) {
   const [rent, setRent] = useState(RENT);
-  const g = rent * 2;
+  const g = rent * 3;
   const c = g * COST_RATE;
   const b = g - c;
   const coins = Math.round(g / 100);
@@ -210,7 +210,7 @@ function Simular({ next }: { next: () => void }) {
           <i key={k} className={k >= coins - grey ? "c" : ""} />
         ))}
       </div>
-      <Row k="Ponés (2 meses)" v={`USD ${usd(g)}`} />
+      <Row k="Ponés (3 meses)" v={`USD ${usd(g)}`} />
       <Row k="Costos, 10 % (hipótesis)" v={`− ${usd(c)}`} />
       <Row k="Guardado, te vuelve al final" v={usd(b)} strong />
       <p className="d-n">
@@ -223,7 +223,7 @@ function Simular({ next }: { next: () => void }) {
 
 // ── 3B · Aceptación ─────────────────────────────────────────────────────────
 const RULES = [
-  "La cobertura es de hasta USD 1.350. No hay respaldo extra.",
+  "La cobertura es de hasta USD 2.025 (2,7 meses). No hay respaldo extra.",
   "Cobro el saldo solo con 2 meses seguidos impagos y acreditados.",
   "Se cobra una sola vez y entero. No hay pagos parciales.",
   "Si Lucía cumple, el saldo vuelve a ella.",
@@ -300,11 +300,11 @@ function Financiar({
         <div className="d-cable"><b style={{ transform: `scaleX(${stage >= 2 ? 1 : 0})` }} /></div>
         <div className={`d-node ${stage >= 2 ? "on" : ""}`}><i className={stage === 2 ? "d-pulso" : ""}>2</i>Confirmado<br />en Cardano</div>
         <div className="d-cable"><b style={{ transform: `scaleX(${stage >= 3 ? 1 : 0})` }} /></div>
-        <div className={`d-node ${stage >= 3 ? "on" : ""}`}><i>3</i>1.350<br />bloqueados</div>
+        <div className={`d-node ${stage >= 3 ? "on" : ""}`}><i>3</i>2.025<br />bloqueados</div>
       </div>
-      <Row k="Ponés" v="1.500 tUSD" />
-      <Row k="Costos informados" v="− 150" />
-      <Row k="Queda bloqueado" v="1.350" strong />
+      <Row k="Ponés" v="2.250 tUSD" />
+      <Row k="Costos informados" v="− 225" />
+      <Row k="Queda bloqueado" v="2.025" strong />
       {stage === 0 && (
         <div className="d-flex d-gap d-mt">
           <button className="d-btn d-bt" onClick={() => setStage(1)}>Firmar y depositar</button>
@@ -324,7 +324,7 @@ function Financiar({
 function Tablero({ demo, next }: { demo: Demo; next: () => void }) {
   const paid = demo.months.filter((m) => m === "ent" || m === "cad").length;
   const due = demo.months.findIndex((m) => m === "pen");
-  const v = useCountUp(1350, demo.funded);
+  const v = useCountUp(2025, demo.funded);
   return (
     <div className="d-dash">
       <div className="d-ring">
@@ -339,11 +339,11 @@ function Tablero({ demo, next }: { demo: Demo; next: () => void }) {
       </div>
       <div>
         <span className="d-tag d-tag-ok">{demo.closed ? "Cerrada" : "Activa"}</span>
-        <h1 className="d-h">Cubre 1,8 meses de alquiler</h1>
+        <h1 className="d-h">Cubre 2,7 meses de alquiler</h1>
         <p className="d-s">Si cumplís, al final vuelven a vos.</p>
         <Row k="Próximo pago" v={due >= 0 ? `10/${String(((due + 11) % 12) + 1).padStart(2, "0")} · ${RENT}` : "—"} />
         <Row k="Meses al día" v={`${paid} de 12`} />
-        <Row k="Pusiste / costos" v="1.500 / 150" />
+        <Row k="Pusiste / costos" v="2.250 / 225" />
         <Row k="Renovación" v="01/12/2027" />
         <button className="d-btn d-bt d-mt" onClick={next}>Ver mis pagos</button>
       </div>
@@ -406,11 +406,11 @@ function rule(unpaid: boolean[]) {
     return {
       cls: "imp",
       t: "Se habilita la liquidación",
-      d: "Hay dos meses seguidos impagos. Si están acreditados y no hay disputa, Jorge cobra los 1.350, una sola vez.",
+      d: "Hay dos meses seguidos impagos. Si están acreditados y no hay disputa, Jorge cobra los 2.025, una sola vez.",
     };
   if (total > 1) return { cls: "rev", t: "No se habilita: no son seguidos", d: "Hay impagos, pero separados. La regla pide dos meses consecutivos." };
   if (total === 1) return { cls: "rev", t: "Un impago solo no alcanza", d: "Lucía recibe un aviso para ponerse al día. La garantía sigue intacta." };
-  return { cls: "ok", t: "Todo al día", d: "Al terminar, los 1.350 vuelven a Lucía." };
+  return { cls: "ok", t: "Todo al día", d: "Al terminar, los 2.025 vuelven a Lucía." };
 }
 function Impago({ set, next }: { set: (d: Partial<Demo>) => void; next: () => void }) {
   const [unpaid, setUnpaid] = useState<boolean[]>(MONTHS.map((_, k) => k === 6));
@@ -487,8 +487,8 @@ function Liquidar({ demo, set, next }: { demo: Demo; set: (d: Partial<Demo>) => 
       <h1 className="d-h">{done ? "Recibiste el saldo de la garantía" : "Cobrar la garantía de Lucía"}</h1>
       <Row k="Impagos seguidos acreditados" v={imp.length ? imp.join(" y ") : "junio y julio"} />
       <Row k="Revisión" v="sin disputas abiertas" />
-      <Row k="Recibís" v="1.350 tUSD, todo el saldo" strong />
-      <Row k="Te debían" v="1.500 · 150 quedan sin cubrir" />
+      <Row k="Recibís" v="2.025 tUSD, todo el saldo" strong />
+      <Row k="Te debían" v="1.500 (2 meses) · quedan cubiertos" />
       {!done ? (
         <button
           className="d-btn d-bt d-wide d-hold d-mt"
@@ -514,7 +514,7 @@ function Liquidar({ demo, set, next }: { demo: Demo; set: (d: Partial<Demo>) => 
 // ── 9A · Vuelve el 90 % ─────────────────────────────────────────────────────
 function Vuelve({ set, reset }: { set: (d: Partial<Demo>) => void; reset: () => void }) {
   const [run, setRun] = useState(1);
-  const v = useCountUp(1350, run);
+  const v = useCountUp(2025, run);
   useEffect(() => set({ closed: "tenant" }), [set]);
   return (
     <div className="d-final" onClick={() => setRun((r) => r + 1)}>
@@ -522,7 +522,7 @@ function Vuelve({ set, reset }: { set: (d: Partial<Demo>) => void; reset: () => 
       <span className="d-gira" style={{ color: "var(--d-arena)" }}><Key size={70} /></span>
       <p className="d-final-k">Cumpliste. Volvió a tu billetera</p>
       <b className="d-m d-m-xl">{usd(v)}</b>
-      <p>el 90 % de los 1.500 que pusiste</p>
+      <p>el 90 % de los 2.250 que pusiste</p>
       <div className="d-flex d-gap d-center">
         <button className="d-btn d-ba" onClick={(e) => { e.stopPropagation(); reset(); }}>Empezar de nuevo</button>
       </div>
