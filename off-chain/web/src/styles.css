@@ -739,3 +739,4 @@ body { font-size: 17px; }
 .d-aparte { max-width: 680px; margin: 6px 0 18px; padding: 10px 14px; background: var(--d-crema); border-radius: 10px; }
 .d-pagacon .d-link { margin-left: 4px; }
 .d-pad .d-cobro { margin-top: 14px; }
+.d-scroll-in { padding-bottom: 28px; }
