@@ -20,7 +20,7 @@ import {
   importAgreements,
 } from "./storage.js";
 import { availableWallets, connectWallet, type ConnectedWallet } from "./wallet.js";
-import { BrandKey, GuidedDemo, type ScreenId } from "./demo.js";
+import { BrandKey, GuidedDemo, SCREENS, type ScreenId } from "./demo.js";
 
 const BLUEPRINT_OK = hasBundledBlueprint();
 // La app arranca como maqueta con datos ficticios. La pantalla técnica de
@@ -440,7 +440,23 @@ export default function App() {
   const [agreements, setAgreements] = useState<StoredAgreement[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [tab, setTab] = useState<"demo" | "chain">("demo");
-  const [screen, setScreen] = useState<ScreenId>("entrar");
+  // La landing abre la app en una pantalla concreta con #id (por ejemplo #inmo).
+  const [screen, setScreenState] = useState<ScreenId>(() => {
+    const h = window.location.hash.slice(1);
+    return (SCREENS.some((x) => x.id === h) ? h : "entrar") as ScreenId;
+  });
+  const setScreen = (id: ScreenId) => {
+    setScreenState(id);
+    window.history.replaceState(null, "", `#${id}`);
+  };
+  useEffect(() => {
+    const onHash = () => {
+      const h = window.location.hash.slice(1);
+      if (SCREENS.some((x) => x.id === h)) setScreenState(h as ScreenId);
+    };
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
   const canSignReal = SHOW_CHAIN && BLUEPRINT_OK && HAS_BLOCKFROST_KEY && !!connected;
 
   useEffect(() => setAgreements(loadAgreements()), []);
