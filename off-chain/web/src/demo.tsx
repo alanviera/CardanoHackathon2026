@@ -1251,6 +1251,27 @@ function GuidedDemoInner({
               Mi ahorro · <b>USD 2.025</b>
             </span>
           )}
+          {!onboarding && demo.funded && view !== "inmobiliaria" && (() => {
+            const imp = demo.months.filter((m) => m === "imp").length;
+            const due = demo.months.indexOf("pen");
+            if (!imp && due < 0) return null;
+            const owner = view === "propietario";
+            // Maqueta: «hoy» es el día 4 del mes y el alquiler vence el 10.
+            const dias = 6;
+            return (
+              <button
+                className={`d-aviso ${imp ? "mal" : dias <= 3 ? "pronto" : ""}`}
+                onClick={() => setScreen("pagos")}
+                title={owner ? "Ver los pagos" : "Ir a pagar"}
+              >
+                {imp ? (
+                  <>Deuda · <b>{usd(imp * RENT)} tUSD</b></>
+                ) : (
+                  <>{owner ? "Próximo cobro" : "Próximo pago"} · {MONTHS_LONG[due]} · <b>vence en {dias} días</b></>
+                )}
+              </button>
+            );
+          })()}
           <span className="d-r">Red de prueba · datos de ejemplo</span>
         </div>
         {!onboarding && (

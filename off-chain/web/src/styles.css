@@ -558,3 +558,10 @@ body { font-size: 17px; }
 .d-pago-res .deuda b, .d-pago-res .deuda small { color: var(--d-rojo); }
 @media (max-width: 760px) { .d-pago-res { grid-template-columns: 1fr; } }
 .d-pago-res b { text-transform: none; } .d-pago-res b.d-cap { text-transform: capitalize; }
+.d-aviso { all: unset; cursor: pointer; white-space: nowrap; border-radius: 99px; padding: 3px 10px; font-size: 13.5px; font-weight: 600; background: var(--d-ocre-c); color: var(--d-ocre); }
+.d-aviso b { font-weight: 800; }
+.d-barra .d-aviso b { display: inline; }
+.d-aviso:hover { filter: brightness(.95); }
+.d-aviso:focus-visible { outline: 2px solid var(--d-t); outline-offset: 2px; }
+.d-aviso.mal { background: var(--d-rojo-c); color: var(--d-rojo); }
+@media (max-width: 760px) { .d-aviso { display: none; } }
