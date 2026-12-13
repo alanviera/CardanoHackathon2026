@@ -402,7 +402,7 @@ function Simular({ demo, set, next }: { demo: Demo; set: (d: Partial<Demo>) => v
               <button key={x} className={demo.pagaCon === x ? "on" : ""} aria-pressed={demo.pagaCon === x} onClick={() => set({ pagaCon: x })}>{PAGA[x].l}</button>
             ))}
           </div>
-          <p className="d-n">Se convierte sola: el dueño cobra en lo que elija. La podés cambiar después.</p>
+          <p className="d-n">La podés cambiar después.</p>
         </div>
         <div className="d-sim-res">
           <Row k="Contrato" v={`${plazo} meses · hasta ${finDe(plazo)}`} />
@@ -1121,7 +1121,7 @@ function MedioPago({ demo, set, view }: { demo: Demo; set: (d: Partial<Demo>) =>
             </div>
           </div>
           <p className="d-n d-pagacon-nota">
-            Cada mes pagás <b>{PAGA[demo.pagaCon].monto(RENT)}</b>. Se convierte solo a {usd(RENT)} tUSD y {people.owner} lo recibe en lo que eligió. Cotización de ejemplo.
+            Cada mes pagás <b>{PAGA[demo.pagaCon].monto(RENT)}</b>. Cotización de ejemplo.
           </p>
         </>
       )}
@@ -1317,7 +1317,7 @@ function Pagos({ demo, set, view, goEnd, goMedio }: { demo: Demo; set: (d: Parti
                   <span className="d-n">Pagás con</span> <b>{PAGA[demo.pagaCon].medio}</b>
                   <button className="d-link" onClick={goMedio}>Cambiar</button>                </div>
                 <p className="d-n d-pagacon-nota">
-                  Pagás <b>{PAGA[demo.pagaCon].monto(RENT)}</b>. Se convierte solo a {usd(RENT)} tUSD en Cardano y {people.owner} lo recibe en {COBRA[demo.cobraEn].largo}.
+                  Pagás <b>{PAGA[demo.pagaCon].monto(RENT)}</b>.
                 </p>
                 <div className="d-pago-acc">
                   <button className="d-btn d-bt" onClick={() => setPaying(true)}>Pagar</button>
@@ -1359,7 +1359,7 @@ function Pagos({ demo, set, view, goEnd, goMedio }: { demo: Demo; set: (d: Parti
       {paying && porPagar >= 0 && demo.pagaCon !== "cripto" && (
         <Confirmar
           title={`¿Pagar el alquiler de ${MONTHS_LONG[porPagar]}?`}
-          text={<>Pagás <b>{PAGA[demo.pagaCon].monto(RENT)}</b> con {PAGA[demo.pagaCon].medio.toLowerCase()}. Se convierte solo a {usd(RENT)} tUSD, queda registrado en Cardano y {people.owner} lo recibe en {COBRA[demo.cobraEn].largo}. Cotización y costos de ejemplo: ≈ 9,40 USD de conversión.</>}
+          text={<>Pagás <b>{PAGA[demo.pagaCon].monto(RENT)}</b> con {PAGA[demo.pagaCon].medio.toLowerCase()}. Queda registrado en Cardano. Cotización y costos de ejemplo: ≈ 9,40 USD de conversión.</>}
           ok="Sí, pagar"
           onOk={() => { setPaying(false); pay(); }}
           onCancel={() => setPaying(false)}

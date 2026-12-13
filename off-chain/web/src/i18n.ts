@@ -343,6 +343,7 @@ const T: [string, string, string][] = [
   ["Conversión", "Conversion", "Conversão"],
   ["Detalles del contrato", "Lease details", "Detalhes do contrato"],
   ["Valor del alquiler por mes", "Monthly rent", "Valor do aluguel por mês"],
+  ["La podés cambiar después.", "You can change it later.", "Você pode mudar depois."],
   ["Duración", "Length", "Duração"],
   ["Forma de pago de la mensualidad", "How the monthly rent is paid", "Forma de pagamento da mensalidade"],
   ["Se convierte sola: el dueño cobra en lo que elija. La podés cambiar después.", "It converts on its own: the owner receives in whatever they choose. You can change it later.", "A conversão é automática: o proprietário recebe no que escolher. Você pode mudar depois."],
