@@ -1,7 +1,7 @@
 // Guided demo screens (pitch flow). Everything here runs with sample data in
 // the browser; the real on-chain flows (wallet, fund, read state) live in the
 // "En la cadena" tab of App.tsx and are untouched.
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { Component, createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import type { ConnectedWallet } from "./wallet.js";
 
@@ -20,8 +20,8 @@ const usd = (n: number) => nf.format(Math.round(n));
 
 const PHOTO = {
   lucia: "https://images.unsplash.com/photo-1758273705867-c7d3d0eac839?w=400&q=70&fit=crop",
-  jorge: "https://images.unsplash.com/photo-1626891330731-b918dff0aec0?w=400&q=70&fit=crop",
-  inmo: "https://images.unsplash.com/photo-1758518729922-3a9e7b62b4c9?w=400&q=70&fit=crop",
+  jorge: "https://images.unsplash.com/photo-1757690927997-b9872fb49cbf?w=400&q=70&fit=crop",
+  inmo: "https://images.unsplash.com/photo-1774534431409-6a36a4229ade?w=400&q=70&fit=crop",
 };
 
 type MonthState = "ent" | "cad" | "pen" | "imp" | "fut";
@@ -58,7 +58,11 @@ const KEY = "garantia.demo.v1";
 function loadDemo(): Demo {
   try {
     const raw = localStorage.getItem(KEY);
-    return raw ? { ...START, ...(JSON.parse(raw) as Demo) } : START;
+    const d = raw ? { ...START, ...(JSON.parse(raw) as Partial<Demo>) } : START;
+    if (!Array.isArray(d.months) || d.months.length !== 12) d.months = START.months;
+    if (typeof d.name !== "string") d.name = "";
+    d.closed = "";
+    return d;
   } catch {
     return START;
   }
@@ -180,13 +184,13 @@ const ROLES = [
   {
     id: "propietario",
     label: "Propietario/a",
-    photo: "https://images.unsplash.com/photo-1626891330731-b918dff0aec0?w=420&h=540&q=70&fit=crop",
+    photo: "https://images.unsplash.com/photo-1757690927997-b9872fb49cbf?w=420&h=540&q=70&fit=crop",
     back: "Ves cada pago. Si faltan dos meses seguidos, la garantía se libera a tu favor.",
   },
   {
     id: "inmobiliaria",
     label: "Inmobiliaria",
-    photo: "https://images.unsplash.com/photo-1758518729922-3a9e7b62b4c9?w=420&h=540&q=70&fit=crop",
+    photo: "https://images.unsplash.com/photo-1774534431409-6a36a4229ade?w=420&h=540&q=70&fit=crop",
     back: "Armás la propuesta y seguís tus contratos. Nunca tocás la plata.",
   },
 ] as const;
@@ -251,8 +255,8 @@ function Entrar({ demo, set, next }: { demo: Demo; set: (d: Partial<Demo>) => vo
           <p className="d-n">Elegí tu rol para seguir.</p>
         )}
         <button className="d-btn d-bt d-big" disabled={!ok} onClick={() => setOpen((o) => !o)}>
-          Con mi billetera
-          <small>Eternl o Lace · firmás vos</small>
+          Conectar mi billetera
+          <small>Eternl o Lace · la garantía queda en Cardano y firmás vos</small>
         </button>
         {open && (
           <div className="d-wallets">
@@ -262,10 +266,6 @@ function Entrar({ demo, set, next }: { demo: Demo; set: (d: Partial<Demo>) => vo
             <p className="d-n">Maqueta: no se conecta ninguna billetera real.</p>
           </div>
         )}
-        <button className="d-btn d-bb d-big" disabled={!ok} onClick={() => go("mail")}>
-          Sin cripto, con mi mail
-          <small>En pesos · datos de ejemplo</small>
-        </button>
       </div>
     </div>
   );
@@ -334,11 +334,10 @@ function Firma({ demo, set, label, onSigned }: { demo: Demo; set: (d: Partial<De
   if (!demo.wallet)
     return (
       <div className="d-firma">
-        <p className="d-n">Para firmar, vinculá cómo vas a hacerlo:</p>
+        <p className="d-n">Para firmar, conectá tu billetera:</p>
         <div className="d-flex d-gap">
           <button className="d-btn d-bb" onClick={() => set({ wallet: "Eternl" })}>Billetera Eternl</button>
           <button className="d-btn d-bb" onClick={() => set({ wallet: "Lace" })}>Billetera Lace</button>
-          <button className="d-btn d-bb" onClick={() => set({ wallet: "mail" })}>Código por mail</button>
         </div>
       </div>
     );
@@ -545,7 +544,7 @@ function Financiar({
 }
 
 // ── 5A · Tablero ────────────────────────────────────────────────────────────
-function Tablero({ demo, next, view, goEnd }: { demo: Demo; next: () => void; view: ViewRole; goEnd: () => void }) {
+function Tablero({ demo, next, view }: { demo: Demo; next: () => void; view: ViewRole }) {
   const people = usePeople();
   const owner = view === "propietario";
   const paid = demo.months.filter((m) => m === "ent" || m === "cad").length;
@@ -574,15 +573,6 @@ function Tablero({ demo, next, view, goEnd }: { demo: Demo; next: () => void; vi
         <Row k={owner ? "Depositado / costos" : "Pusiste / costos"} v="2.250 / 225" />
         <Row k="Renovación" v="01/12/2027" />
         <button className="d-btn d-bt d-mt" onClick={next}>{owner ? "Ver los pagos" : "Ver mis pagos"}</button>
-        <div className="d-linea" aria-label="Plazo del contrato">
-          <div className="d-linea-barra"><i style={{ width: `${(paid / 12) * 100}%` }} /><b style={{ left: `${(paid / 12) * 100}%` }} /></div>
-          <div className="d-linea-et"><span>Inicio · 01/12/2026</span><span>Hoy</span><span>Fin · 30/11/2027</span></div>
-          {owner ? (
-            <p className="d-n">Al terminar, si se cumplió, el saldo vuelve a {people.tenant}.</p>
-          ) : (
-            <button className="d-link" onClick={goEnd}>Simular el fin del contrato →</button>
-          )}
-        </div>
       </div>
     </div>
   );
@@ -663,6 +653,11 @@ function Pagos({ demo, set, next, view }: { demo: Demo; set: (d: Partial<Demo>) 
   const people = usePeople();
   const tenant = view === "inquilino";
   const [paying, setPaying] = useState(false);
+  // El mismo pago se nombra distinto según quién mira: registrado en Cardano = ya cumplió quien alquila.
+  const label: Partial<Record<MonthState, string>> =
+    tenant ? { cad: "Pagado · esperando depósito al dueño", ent: "Pagado" }
+    : view === "propietario" ? { cad: "En camino a tu cuenta", ent: "Cobrado" }
+    : { cad: "Esperando depósito al dueño", ent: "Cobrado por el dueño" };
   const due = demo.months.findIndex((m) => m === "pen");
   const ok = !demo.months.includes("imp");
   function pay() {
@@ -685,14 +680,14 @@ function Pagos({ demo, set, next, view }: { demo: Demo; set: (d: Partial<Demo>) 
         {demo.months.map((s, k) => (
           <div key={k} className={`e-${s} ${k === due ? "d-pulso" : ""}`}>
             {MONTHS[k]}
-            <small>{k === due ? "Vence el 10" : MONTH_LABEL[s]}</small>
+            <small>{k === due ? "Vence el 10" : label[s] ?? MONTH_LABEL[s]}</small>
           </div>
         ))}
       </div>
       <div className="d-ley">
         <span><i className="e-pen" />Pendiente</span>
-        <span><i className="e-cad" />Confirmado en Cardano</span>
-        <span><i className="e-ent" />Pagado</span>
+        <span><i className="e-cad" />{label.cad}</span>
+        <span><i className="e-ent" />{label.ent}</span>
         <span><i className="e-imp" />Impago acreditado</span>
       </div>
       <div className="d-flex d-gap d-mt">
@@ -882,7 +877,6 @@ function Liquidar({ demo, set, next }: { demo: Demo; set: (d: Partial<Demo>) => 
 function Vuelve({ set, back }: { set: (d: Partial<Demo>) => void; back: () => void }) {
   const [run, setRun] = useState(1);
   const v = useCountUp(2025, run);
-  useEffect(() => set({ closed: "tenant" }), [set]);
   return (
     <div className="d-final" onClick={() => setRun((r) => r + 1)}>
       <Confetti run={run} />
@@ -925,6 +919,59 @@ function Inmo() {
         </div>
       ))}
       <p className="d-n d-mt">La inmobiliaria arma propuestas y sigue sus contratos. Nunca puede mover fondos. Direcciones de ejemplo.</p>
+    </div>
+  );
+}
+
+// ── Flotante: el contrato mes a mes (avanza solo, para la demo) ─────────────
+function advance(months: MonthState[]): MonthState[] {
+  const due = months.indexOf("pen");
+  if (due < 0) return months.map((m) => (m === "cad" ? "ent" : m));
+  return months.map((m, k): MonthState => {
+    if (m === "cad") return "ent";
+    if (k === due) return "cad";
+    if (k === due + 1 && m === "fut") return "pen";
+    return m;
+  });
+}
+function Reloj({ demo, set, onEnd }: { demo: Demo; set: (d: Partial<Demo>) => void; onEnd: () => void }) {
+  const [play, setPlay] = useState(false);
+  const [min, setMin] = useState(false);
+  const imp = demo.months.includes("imp");
+  const done = demo.months.every((m) => m === "ent");
+  const now = Math.max(0, demo.months.findIndex((m) => m === "pen" || m === "fut" || m === "imp"));
+  const mes = done ? 12 : now;
+  useEffect(() => {
+    if (!play) return;
+    if (done || imp) { setPlay(false); return; }
+    const t = setTimeout(() => set({ months: advance(demo.months) }), 750);
+    return () => clearTimeout(t);
+  }, [play, done, imp, demo.months, set]);
+  if (min)
+    return (
+      <button className="d-reloj d-reloj-min" onClick={() => setMin(false)} aria-label="Mostrar el contrato mes a mes">
+        Mes {mes} de 12
+      </button>
+    );
+  return (
+    <div className="d-reloj" role="region" aria-label="Contrato mes a mes">
+      <div className="d-flex d-between">
+        <b>{done ? "Contrato cumplido" : `Mes ${mes} de 12 · ${MONTHS_LONG[Math.min(11, now)]}`}</b>
+        <button className="d-reloj-x" onClick={() => setMin(true)} aria-label="Achicar">–</button>
+      </div>
+      <div className="d-reloj-meses" aria-hidden="true">
+        {demo.months.map((m, k) => <i key={k} className={`e-${m}`} title={MONTHS[k]} />)}
+      </div>
+      <div className="d-reloj-et"><span>01/12/2026</span><span>30/11/2027</span></div>
+      {done ? (
+        <button className="d-btn d-bt d-wide" onClick={onEnd}>Ver el cierre</button>
+      ) : imp ? (
+        <p className="d-n">Hay un impago: el tiempo se frena hasta resolverlo.</p>
+      ) : (
+        <button className="d-btn d-bb d-wide" onClick={() => setPlay((x) => !x)}>
+          {play ? "⏸ Pausar" : "▶ Avanzar los meses"}
+        </button>
+      )}
     </div>
   );
 }
@@ -976,7 +1023,43 @@ function roleForScreen(id: ScreenId, fallback: ViewRole): ViewRole {
   return "inquilino";
 }
 
-export function GuidedDemo({
+class DemoGuard extends Component<{ children: ReactNode }, { broken: boolean }> {
+  state = { broken: false };
+  static getDerivedStateFromError() {
+    return { broken: true };
+  }
+  render() {
+    if (!this.state.broken) return this.props.children;
+    return (
+      <div className="d-frame">
+        <div className="d-pad d-center">
+          <h1 className="d-h d-h-sm">Algo se trabó en la demo</h1>
+          <p className="d-s">Los datos de ejemplo quedaron en un estado raro. Reiniciala y sigue desde el principio.</p>
+          <button
+            className="d-btn d-bt"
+            onClick={() => {
+              localStorage.removeItem(KEY);
+              window.location.hash = "#entrar";
+              window.location.reload();
+            }}
+          >
+            Reiniciar la demo
+          </button>
+        </div>
+      </div>
+    );
+  }
+}
+
+export function GuidedDemo(props: Parameters<typeof GuidedDemoInner>[0]) {
+  return (
+    <DemoGuard>
+      <GuidedDemoInner {...props} />
+    </DemoGuard>
+  );
+}
+
+function GuidedDemoInner({
   screen,
   setScreen,
   goChain,
@@ -1011,6 +1094,10 @@ export function GuidedDemo({
     if (demo.role) setView(demo.role);
   }, [demo.role]);
   const tabs = DASH[view];
+  // Si se entra directo al tablero (por ejemplo, desde la landing), la garantía ya está firmada y depositada.
+  useEffect(() => {
+    if (!onboarding && (!demo.accepted || !demo.funded)) set({ accepted: true, funded: true });
+  }, [onboarding, demo.accepted, demo.funded, set]);
 
   const goDash = (r: ViewRole) => {
     setView(r);
@@ -1095,13 +1182,16 @@ export function GuidedDemo({
         {screen === "financiar" && (
           <Financiar demo={demo} set={set} next={next} goChain={goChain} canSignReal={canSignReal} />
         )}
-        {screen === "tablero" && <Tablero demo={demo} next={next} view={view} goEnd={() => setScreen("vuelve")} />}
+        {screen === "tablero" && <Tablero demo={demo} next={next} view={view} />}
         {screen === "pagos" && <Pagos demo={demo} set={set} next={next} view={view} />}
         {screen === "impago" && <Impago demo={demo} set={set} next={next} />}
         {screen === "liquidar" && <Liquidar demo={demo} set={set} next={next} />}
         {screen === "vuelve" && <Vuelve set={set} back={() => setScreen("tablero")} />}
         {screen === "inmo" && <Inmo />}
       </div>
+      {!onboarding && screen !== "vuelve" && screen !== "liquidar" && (
+        <Reloj demo={demo} set={set} onEnd={() => { setView("inquilino"); setScreen("vuelve"); }} />
+      )}
       {onboarding ? (
         <nav className="d-guion" aria-label="Pasos para empezar">
           <button className="d-btn d-bb d-chico" onClick={prev} disabled={stepIdx <= 0}>Atrás</button>
