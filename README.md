@@ -135,10 +135,19 @@ just frontend          # = just -f off-chain/Justfile frontend  → Vite dev ser
 - **`http://localhost:5173/app/`** opens the **guided demo**: an accessible, three-language
   (ES/EN/PT) product walkthrough with **sample data**. It is a **mockup** — fiat
   payments, identity and non-payment checks are **simulated and labelled**
-  ("datos de ejemplo" / "simulado"). It needs **no provider key**.
+  ("datos de ejemplo" / "simulado"). It needs **no provider key**. Its wallet
+  buttons ("Ingresar con Eternl/Lace" and the "Billetera → Conectar" dialog) are
+  **also simulated**: they never open the extension, and the address shown is a
+  placeholder.
 - **`http://localhost:5173/app/?cadena`** opens the **real on-chain path**: connect a
   CIP-30 wallet (Eternl, Lace, …) on **preprod**, set the terms, and **fund a real
   agreement** via MeshJS. The app signs with *your* wallet; it holds no key.
+  This tab ("En la cadena (preprod)") is the **only** place a wallet is really
+  connected. A dApp cannot switch a wallet's network (CIP-30), so **set the
+  wallet to preprod before connecting** (Lace: Settings → Network → Preprod;
+  Eternl: use a Pre-Production account). The app shows the wallet's network but
+  does not block mainnet and cannot tell preprod from preview (both report
+  network id 0); on the wrong network, transactions fail when built or submitted.
 
 ### Configuration (`.env.example` → `.env.local`)
 
@@ -240,7 +249,8 @@ just -f off-chain/Justfile fund <lovelace> [secs]   # fund a real preprod agreem
   every lifecycle transition; the local Yaci end-to-end runs; the `?cadena`
   frontend path and the off-chain CLI against preprod.
 - **Simulated (labelled sample data):** the guided demo's fiat on-ramp, peso/USD
-  payments, tenant identity and non-payment detection. These are product-vision
+  payments, tenant identity, non-payment detection, and its wallet sign-in /
+  "Billetera" dialog (no extension is opened). These are product-vision
   mockups, never presented as real network activity.
 
 ## contracts-library (beta)
