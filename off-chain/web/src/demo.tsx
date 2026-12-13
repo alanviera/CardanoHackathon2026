@@ -760,7 +760,12 @@ function Usuario({ demo, set, rol, nombre, onIngresar, onSalir }: {
   onIngresar: (w: "Eternl" | "Lace") => void; onSalir: () => void;
 }) {
   const [menu, setMenu] = useState(false);
-  const [modal, setModal] = useState<"" | "conf" | "salir" | "ingresar" | "billetera">("");
+  const [modal, setModal] = useState<"" | "conf" | "salir" | "ingresar" | "billetera" | "medio">("");
+  useEffect(() => {
+    const f = () => setModal("medio");
+    window.addEventListener("garantia:medio", f);
+    return () => window.removeEventListener("garantia:medio", f);
+  }, []);
   const [conf, setConf] = useState({ avisos: true, dias: 3, moneda: "USD" });
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -816,6 +821,9 @@ function Usuario({ demo, set, rol, nombre, onIngresar, onSalir }: {
             )}
           </div>
           <button role="menuitem" onClick={() => abrir("billetera")}>{conectada ? "Cambiar o desconectar billetera" : "Conectar billetera"}</button>
+          {(rol === "inquilino" || rol === "propietario") && (
+            <button role="menuitem" onClick={() => abrir("medio")}>{rol === "propietario" ? "Datos de cobro" : "Medio de pago"}</button>
+          )}
           <button role="menuitem" onClick={() => abrir("conf")}>Configuración</button>
           <button role="menuitem" className="salir" onClick={() => abrir("salir")}>Cerrar sesión</button>
         </div>
@@ -847,6 +855,19 @@ function Usuario({ demo, set, rol, nombre, onIngresar, onSalir }: {
               })}
             </ul>
             <p className="d-n d-bil-pie">Maqueta: no se conecta nada real.</p>
+          </div>
+        </div>,
+        document.body,
+      )}
+      {modal === "medio" && (rol === "inquilino" || rol === "propietario") && createPortal(
+        <div className="d-modal-fondo" onClick={() => setModal("")}>
+          <div className="d-modal d-modal-medio" role="dialog" aria-modal="true" aria-labelledby="d-medio-t" onClick={(e) => e.stopPropagation()}>
+            <div className="d-modal-body">
+              <MedioPago demo={demo} set={set} view={rol} modal />
+              <div className="d-flex d-gap d-mt" style={{ justifyContent: "flex-end" }}>
+                <button className="d-btn d-bt" onClick={() => setModal("")}>Listo</button>
+              </div>
+            </div>
           </div>
         </div>,
         document.body,
@@ -1088,12 +1109,16 @@ function DatosCobro({ demo, set }: { demo: Demo; set: (d: Partial<Demo>) => void
   );
 }
 
-function MedioPago({ demo, set, view }: { demo: Demo; set: (d: Partial<Demo>) => void; view: ViewRole }) {
+function MedioPago({ demo, set, view, modal }: { demo: Demo; set: (d: Partial<Demo>) => void; view: ViewRole; modal?: boolean }) {
   const people = usePeople();
   const dueno = view === "propietario";
   return (
-    <div className="d-pad">
-      <h1 className="d-h d-h-sm">{dueno ? "Datos de cobro del alquiler" : "Medio de pago del alquiler"}</h1>
+    <div className={modal ? "" : "d-pad"}>
+      {modal ? (
+        <p className="d-s" id="d-medio-t">{dueno ? "Datos de cobro del alquiler" : "Medio de pago del alquiler"}</p>
+      ) : (
+        <h1 className="d-h d-h-sm">{dueno ? "Datos de cobro del alquiler" : "Medio de pago del alquiler"}</h1>
+      )}
       <p className="d-n d-aparte">
         Esto no es parte de la garantía. La garantía se depositó una sola vez y queda guardada en Cardano; acá se configura cómo se paga y se cobra el alquiler de cada mes. Lo podés cambiar cuando quieras.
       </p>
@@ -1129,6 +1154,40 @@ function MedioPago({ demo, set, view }: { demo: Demo; set: (d: Partial<Demo>) =>
   );
 }
 
+function PagoModal({ mes, def, onOk, onCancel }: { mes: string; def: PagaCon; onOk: (m: PagaCon) => void; onCancel: () => void }) {
+  const [m, setM] = useState<PagaCon>(def);
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => e.key === "Escape" && onCancel();
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [onCancel]);
+  return createPortal(
+    <div className="d-modal-fondo" onClick={onCancel}>
+      <div className="d-modal" role="dialog" aria-modal="true" aria-labelledby="d-pago-t" onClick={(e) => e.stopPropagation()}>
+        <div className="d-modal-body">
+          <p className="d-s" id="d-pago-t">Pagar el alquiler de {mes}</p>
+          <fieldset className="d-medios">
+            <legend className="d-n">Medio de pago</legend>
+            {(Object.keys(PAGA) as PagaCon[]).map((x) => (
+              <label key={x} className={`d-medio ${m === x ? "on" : ""}`}>
+                <input type="radio" name="d-medio" checked={m === x} onChange={() => setM(x)} />
+                <span className="d-medio-n">{PAGA[x].medio}{x === def && <small className="d-medio-def">Predeterminado</small>}</span>
+                <b>{PAGA[x].monto(RENT)}</b>
+              </label>
+            ))}
+          </fieldset>
+          <p className="d-n">Queda registrado en Cardano. Cotización y costos de ejemplo: ≈ 9,40 USD de conversión. Otro medio vale solo para este pago.</p>
+          <div className="d-flex d-gap d-mt">
+            <button className="d-btn d-bb" onClick={onCancel}>Cancelar</button>
+            <button className="d-btn d-bt d-pagar-btn" autoFocus onClick={() => onOk(m)}>{m === "cripto" ? "Seguir a la billetera" : `Pagar ${PAGA[m].monto(RENT)}`}</button>
+          </div>
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
 function Pagos({ demo, set, view, goEnd, goMedio }: { demo: Demo; set: (d: Partial<Demo>) => void; next: () => void; view: ViewRole; goEnd: () => void; goMedio: () => void }) {
   const people = usePeople();
   const tenant = view === "inquilino";
@@ -1151,6 +1210,8 @@ function Pagos({ demo, set, view, goEnd, goMedio }: { demo: Demo; set: (d: Parti
   const [renPlazo, setRenPlazo] = useState(24);
   const [renOk, setRenOk] = useState(false);
   const [pide, setPide] = useState<"" | "fin" | "ren">("");
+  const [firmar, setFirmar] = useState(false);
+  useEffect(() => { if (!paying) setFirmar(false); }, [paying]);
   const otraParte = tenant ? people.owner : view === "propietario" ? people.tenant : `${people.tenant} y ${people.owner}`;
   const selOk = sel !== null && demo.months[sel] !== "fut";
   // Datos de ejemplo de cada pago: mes k del contrato (diciembre 2026 = 0).
@@ -1356,16 +1417,19 @@ function Pagos({ demo, set, view, goEnd, goMedio }: { demo: Demo; set: (d: Parti
         <span><i className="e-ent" />{label.ent}</span>
         <span><i className="e-imp" />Impago acreditado</span>
       </div>
-      {paying && porPagar >= 0 && demo.pagaCon !== "cripto" && (
-        <Confirmar
-          title={`¿Pagar el alquiler de ${MONTHS_LONG[porPagar]}?`}
-          text={<>Pagás <b>{PAGA[demo.pagaCon].monto(RENT)}</b> con {PAGA[demo.pagaCon].medio.toLowerCase()}. Queda registrado en Cardano. Cotización y costos de ejemplo: ≈ 9,40 USD de conversión.</>}
-          ok="Sí, pagar"
-          onOk={() => { setPaying(false); pay(); }}
+      {paying && porPagar >= 0 && !firmar && (
+        <PagoModal
+          mes={MONTHS_LONG[porPagar]}
+          def={demo.pagaCon}
           onCancel={() => setPaying(false)}
+          onOk={(m) => {
+            if (m === "cripto") { setFirmar(true); return; }
+            setPaying(false);
+            pay();
+          }}
         />
       )}
-      {paying && porPagar >= 0 && demo.pagaCon === "cripto" && (
+      {paying && porPagar >= 0 && firmar && (
         <WalletModal
           demo={demo}
           set={set}
@@ -1374,7 +1438,7 @@ function Pagos({ demo, set, view, goEnd, goMedio }: { demo: Demo; set: (d: Parti
           costs="≈ 9,40 USD de red y conversión"
           signLabel="Firmar y pagar"
           onDone={pay}
-          onClose={() => setPaying(false)}
+          onClose={() => { setPaying(false); setFirmar(false); }}
         />
       )}
     </div>
@@ -2022,13 +2086,11 @@ const DASH: Record<ViewRole, Tab[]> = {
     { id: "tablero", label: "Mi garantía" },
     { id: "pagos", label: "Pagos" },
     { id: "impago", label: "Reglas" },
-    { id: "medio", label: "Medio de pago" },
   ],
   propietario: [
     { id: "tablero", label: "Resumen" },
     { id: "pagos", label: "Pagos" },
     { id: "impago", label: "Reglas" },
-    { id: "medio", label: "Datos de cobro" },
   ],
   inmobiliaria: [
     { id: "inmo", label: "Contratos" },
@@ -2251,7 +2313,7 @@ function GuidedDemoInner({
           <Financiar demo={demo} set={set} next={next} goChain={goChain} canSignReal={canSignReal} />
         )}
         {screen === "tablero" && <Tablero demo={demo} next={next} view={view} />}
-        {screen === "pagos" && <Pagos demo={demo} set={set} next={next} view={view} goEnd={() => { setView("inquilino"); setScreen("vuelve"); }} goMedio={() => setScreen("medio")} />}
+        {screen === "pagos" && <Pagos demo={demo} set={set} next={next} view={view} goEnd={() => { setView("inquilino"); setScreen("vuelve"); }} goMedio={() => window.dispatchEvent(new Event("garantia:medio"))} />}
         {screen === "medio" && <MedioPago demo={demo} set={set} view={view} />}
         {screen === "impago" && <Impago demo={demo} set={set} next={next} />}
         {screen === "liquidar" && <Liquidar demo={demo} set={set} next={next} back={() => { setView("propietario"); setScreen("tablero"); }} />}
