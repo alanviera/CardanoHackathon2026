@@ -17,6 +17,83 @@ and labelled as such** — the on-chain guarantee is real.
 
 ---
 
+## The business, in plain words
+
+**The problem.** In Argentina a tenant must hand over a rental guarantee to sign a
+lease. A traditional guarantee company keeps 100 % of what it charges: at the
+end of the contract **nothing comes back**. With us the tenant gets **90 % back**;
+10 % covers costs.
+
+**The money circuit.** The tenant never needs to know about crypto. Any bank,
+card or wallet is just the door in and out; what matters is that **every month
+the payment passes through the contract on Cardano**. That leaves a public,
+verifiable payment record, and it is what the landlord's claim (2 months unpaid
+in a row, attested by 2 of 3 certifiers) is checked against.
+
+```mermaid
+flowchart LR
+  B["Tenant's bank, card<br/>or wallet (any)"] --> R["Regulated payment partner<br/>converts to digital dollars"]
+  R --> C["Guarantee contract<br/>on Cardano"]
+  C -->|"every month: rent<br/>+ on-chain payment record"| L["Landlord's bank<br/>(pesos or dollars)"]
+  C -->|"end of lease, all paid:<br/>90 % back"| T["Tenant"]
+  C -->|"2 months unpaid in a row,<br/>2 of 3 certifiers"| L
+```
+
+**One typical contract** (2-room flat in Buenos Aires, 24 months):
+
+| | USD |
+|---|---|
+| Monthly rent | 500 ¹ |
+| Guarantee (3 months of rent, paid once) | 1,500 |
+| Costs, 10 % (platform 4 · real-estate agency 2 · verification 2 · fiat conversion 1.6 · network 0.4) ⁴ | 150 |
+| **Back to the tenant at the end** | **1,350** |
+| Platform revenue per contract (4 %) ⁴ | 60 |
+| Rent that passes through the contract in 24 months | 12,000 |
+
+**Market size (Argentina).**
+
+| Step | Figure | Basis |
+|---|---|---|
+| Households that rent | ~3.2 million | 20.7 % of households (INDEC, 2022) ² ³ |
+| New leases per year | ~1.6 million | Most leases last 2 years ¹ |
+| Of those, ask for a guarantee | ~1.28 million / year (~107,000 / month) | **Assumption:** 80 % |
+
+**What it could move** (own calculation from the table above; adoption rates are assumptions):
+
+| Share of guarantees we capture | Contracts / year | Platform revenue / year | Dollars locked on Cardano ⁵ | Rent passing through Cardano / year |
+|---|---|---|---|---|
+| 0.5 % | 6,400 | USD 384,000 (32,000 / month) | USD 17 M | USD 77 M |
+| 2 % | 25,600 | USD 1.5 M (128,000 / month) | USD 69 M | USD 307 M |
+| 5 % | 64,000 | USD 3.8 M (320,000 / month) | USD 173 M | USD 768 M |
+
+For scale: all stablecoins on Cardano today add up to about **USD 55 M** ⁶. At a
+2 % share, this one product would lock more dollars on Cardano than exist on it
+today, and they are locked for real use, months at a time.
+
+**Who pays and why.** The tenant pays the guarantee once, as they already do
+today, but gets 90 % back. Real-estate agencies are the sales channel and earn
+their 2 %. The landlord gets a monthly payment record and a fast, rule-based
+claim instead of a 6–18-month eviction trial ⁷.
+
+**Where it works.** Argentina first: leases can be agreed in any currency since
+DNU 70/2023, one in four CABA listings is already in dollars ¹, and crypto use is
+high (19.8 % of the population) ⁸. Next candidates are other Latin American
+markets with dollarised rents and costly guarantees; Brazil already has a large
+rental-guarantee market (QuintoAndar's "Fiança" in 70+ cities) ⁹. Those are
+**hypotheses to validate**, not measured demand.
+
+**Honest risks.** No mass on-ramp in Argentina delivers stablecoins on the
+Cardano network yet (a regulated partner is needed); the fee split is an example;
+legally this is a guarantee deposit, not insurance.
+
+<sub>¹ [Encuesta Nacional Inquilina / CEPA / IDECBA via Chequeado, 2026](https://chequeado.com/el-explicador/alquileres-en-argentina-que-paso-con-los-precios-y-la-oferta-despues-de-la-derogacion-de-la-ley/) — 2-room CABA rent ≈ USD 506 (Q2 2026); dollar listings 25–28 % ([IDECBA](https://www.estadisticaciudad.gob.ar/eyc/wp-content/uploads/2026/08/ir_2026_2049.pdf)); 71 % of leases last 2 years ([Mercado](https://mercado.com.ar/economia-y-politica/encuesta-inquilina-2026-mas-hogares-se-endeudan-y-se-acortan-contratos-de-alquiler)).
+² [INDEC 2022 via Infobae](https://www.infobae.com/economia/2023/05/05/pese-a-la-crisis-de-oferta-hay-219000-personas-mas-alquilando-una-vivienda-en-el-pais/). ³ Absolute count is our own calculation from census shares ([Unidiversidad](https://www.unidiversidad.com.ar/radiografia-de-la-vivienda-argentina-cada-vez-mas-personas-que-viven-en-casas-alquiladas), [Forbes AR](https://www.forbesargentina.com/negocios/argentinos-propietarios-inquilinos-millon-personas-acceso-vivienda-propia-n104008)).
+⁴ Example split, a hypothesis. ⁵ 90 % of each guarantee, contracts active over 2 years.
+⁶ [DefiLlama, Cardano stablecoins](https://defillama.com/stablecoins/cardano) (06/12/2026). ⁷ Practitioner estimate, not judicial statistics.
+⁸ [Chainalysis via iProfesional](https://www.iprofesional.com/negocios/437829-que-puesto-ocupa-argentina-uso-bitcoin-y-dolar-digital-internacional) (04/09/2026). ⁹ [QuintoAndar](https://www.quintoandar.com.br/guias/?p=2437351).</sub>
+
+---
+
 ## Quick start (reproducible)
 
 Requires [`just`](https://just.systems), [Aiken](https://aiken-lang.org),
