@@ -34,8 +34,9 @@ const demeterUrl = (network: Network, apiKey: string) =>
 //     YaciProvider against its Blockfrost-compatible API; no API key is
 //     needed, and the devnet's faucet (YACI_ADMIN_URL) can fund wallets.
 //   • INDEXER_URL absent, PROVIDER=koios → the public Koios API; it submits and
-//     evaluates scripts. Koios requires a free bearer token (KOIOS_TOKEN) — its
-//     public endpoints reject an empty/absent token with 403.
+//     evaluates scripts. Its public tier needs no token (rate-limited); a
+//     free KOIOS_TOKEN raises the limits. An EMPTY bearer header is rejected
+//     with 403, so the token is only sent when one is set.
 //   • INDEXER_URL absent, otherwise → Demeter's Blockfrost-compatible API,
 //     which needs DEMETER_API_KEY.
 export type ChainProvider = BlockfrostProvider | YaciProvider | KoiosProvider;
@@ -43,7 +44,7 @@ export type ChainProvider = BlockfrostProvider | YaciProvider | KoiosProvider;
 export type ProviderConfig =
   | { kind: "yaci"; url: string; adminUrl?: string }
   | { kind: "blockfrost"; url: string }
-  | { kind: "koios"; network: "api" | "preview" | "preprod"; token: string };
+  | { kind: "koios"; network: "api" | "preview" | "preprod"; token?: string };
 
 export type GarantiaEnv = {
   network: Network;
@@ -91,12 +92,11 @@ export function loadEnv(
     const adminUrl = (process.env.YACI_ADMIN_URL ?? "").trim();
     provider = { kind: "yaci", url: indexerUrl, adminUrl: adminUrl || undefined };
   } else if (providerKind === "koios") {
-    // Public Koios: network is preprod | preview | api (mainnet). Needs a free
-    // bearer token (the public endpoints 403 an empty token).
+    // Public Koios: network is preprod | preview | api (mainnet). The token is
+    // optional (keyless public tier); it is omitted when empty.
     const koiosNet = net === "mainnet" ? "api" : net;
     const token = (process.env.KOIOS_TOKEN ?? "").trim();
-    if (!token) missing.push("KOIOS_TOKEN (free from https://koios.rest; or use DEMETER_API_KEY)");
-    provider = { kind: "koios", network: koiosNet, token };
+    provider = { kind: "koios", network: koiosNet, token: token || undefined };
   } else {
     const apiKey = (process.env.DEMETER_API_KEY ?? "").trim();
     if (!apiKey)
@@ -130,8 +130,11 @@ export function createProvider(config: ProviderConfig): ChainProvider {
       : new YaciProvider(config.url);
   }
   if (config.kind === "koios") {
-    // network + bearer token ctor (the public endpoints require the token).
-    return new KoiosProvider(config.network, config.token);
+    // Without a token Mesh sends no Authorization header (an empty bearer is
+    // rejected with 403 by the public endpoints).
+    return config.token
+      ? new KoiosProvider(config.network, config.token)
+      : new KoiosProvider(config.network);
   }
   // A URL (not a project id) selects Mesh's custom-endpoint mode.
   return new BlockfrostProvider(config.url);

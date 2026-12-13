@@ -160,7 +160,7 @@ CARDANO_NETWORK=preprod
 PROVIDER=demeter          # default; demeter | blockfrost | koios
 DEMETER_API_KEY=...       # free preprod key from https://demeter.run (same key the off-chain CLI uses)
 # or BLOCKFROST_PROJECT_ID=preprod...   (https://blockfrost.io)
-# or KOIOS_TOKEN=...                     (https://koios.rest)
+# or PROVIDER=koios                     (public tier, no key; optional KOIOS_TOKEN from https://koios.rest)
 ```
 
 Only these **public** values are bundled. Secrets (role mnemonics) live in
@@ -214,17 +214,17 @@ with 10,000 tADA (faucet tx `692d467b2b222bc3e549de23e8a257e2768f40895d9f9b70f83
 UTxO `692d467b…#0`).
 
 Deploy from the off-chain CLI. It reads the depositor mnemonic and a data
-provider from `off-chain/.env` (git-ignored). Pick one provider — both are free,
-but each needs a one-time signup:
+provider from `off-chain/.env` (git-ignored). Pick one provider — both are free:
 
 ```bash
-# in off-chain/.env, EITHER:
-PROVIDER=koios   KOIOS_TOKEN=...        # free token: https://koios.rest (connect a wallet)
+# in off-chain/.env (with CARDANO_NETWORK=preprod), EITHER:
+PROVIDER=koios                          # public Koios tier, no signup; optional KOIOS_TOKEN raises rate limits
 # OR:
 DEMETER_API_KEY=...                     # free preprod key: https://demeter.run
 
 just -f off-chain/Justfile settings-init            # launch the contracts-library Settings (unpaused)
 just -f off-chain/Justfile fund <lovelace> [secs]   # fund a real preprod agreement
+just -f off-chain/Justfile expire                   # after the claim deadline: refund A, burn the state NFT
 ```
 
 | Role | Preprod address |
@@ -233,14 +233,44 @@ just -f off-chain/Justfile fund <lovelace> [secs]   # fund a real preprod agreem
 | B — beneficiario | `addr_test1qpjqjchmrudutj2ffv6845cerpd0d35vm6qjel9leppzyl9rwwv890ev3ndhlfkhuyppnxq8p5xgkywdcqcw0w0vk00qrdex7w` |
 | O1/O2/O3 — certificadores, R — árbitro | see `spec/garantia.md` |
 
-> **Live preprod transaction (this commit):** not recorded. Every provider that
-> can submit **and evaluate** Plutus scripts (Koios, Demeter, Blockfrost) needs a
-> free account token, which the judged build does not bundle. The validators, the
-> funded depositor, and the full lifecycle are otherwise live-ready and fully
-> exercised end-to-end on a local chain (`just test-integration`, 6/6 scenarios).
-> To record a live agreement, add a provider token as above and run the two
-> commands; the script address and state NFT policy id then print from the fund
-> transaction.
+### Live preprod transactions
+
+Recorded on **preprod** on 2026-12-13 with the off-chain CLI of this repository
+(`PROVIDER=koios`, no token), signed by depositor A. Validator blueprint hash
+`375a919299c94c270bde9e3d8c23ed94cee23bf7b4e975ab67ac71f9`, parameterised per
+agreement as described above.
+
+**Agreement 1 — full lifecycle: Fund → ExpireUnclaimed (refund to A)**
+
+| Step | Transaction | Block |
+|---|---|---|
+| Settings launch (contracts-library, unpaused) | [`3b432e98b65486d23fc13060090a689fa6dba856c8061ca5fcb7ddab6ed344c7`](https://preprod.cardanoscan.io/transaction/3b432e98b65486d23fc13060090a689fa6dba856c8061ca5fcb7ddab6ed344c7) | 5525095 |
+| `Fund` — 10 tADA locked, state NFT minted | [`ace4c03129406449669247384764ac61ebd42f5bf0bcfc56884d4289ec445171`](https://preprod.cardanoscan.io/transaction/ace4c03129406449669247384764ac61ebd42f5bf0bcfc56884d4289ec445171) | 5525098 |
+| `ExpireUnclaimed` — 10 tADA refunded to A, state NFT burned | [`bb2aca0613de5e3f96f670be37b185482d9885291ab7fc7492f69e59c812fb75`](https://preprod.cardanoscan.io/transaction/bb2aca0613de5e3f96f670be37b185482d9885291ab7fc7492f69e59c812fb75) | 5525105 |
+
+- Agreement script address: `addr_test1wqhef5q5fws7t83u8rqndlw5nkcva24rn2zx7r5vt9z3jxg6237w8`
+- State NFT policy id: `2f94d0144ba1e59e3c38c136fdd49db0ceaaa39a846f0e8c59451919`, asset name `garantia-state`
+- Settings script address: `addr_test1wz0kpmy2klq052qyfkjfm8kde95dvk5yr6p239k06vfpmecfam5ee`
+- Settings NFT policy id: `9f60ec8ab7c0fa28044da49d9ecdc968d65a841e82a896cfd3121de7`, asset name `settings`
+
+**Agreement 2 — funded earlier the same day**
+
+| Step | Transaction | Block |
+|---|---|---|
+| Role wallets funded by A (B, O1, O2, O3, R: 50 tADA each) | [`346dde054a4c422c0eed6c8278bfd54f98927377128a4d18ed63697f5460b737`](https://preprod.cardanoscan.io/transaction/346dde054a4c422c0eed6c8278bfd54f98927377128a4d18ed63697f5460b737) | 5524838 |
+| Settings launch | [`bfbcdbab3c9ae1545309b291a80d59fb2d54030fbb9b90ab03350918f8daf4d1`](https://preprod.cardanoscan.io/transaction/bfbcdbab3c9ae1545309b291a80d59fb2d54030fbb9b90ab03350918f8daf4d1) | 5524839 |
+| `Fund` — 10 tADA locked, state NFT minted | [`52953e58921cdaa53011c9d8c5add57c0bb6433475233a0a140ed0e5a74ba13b`](https://preprod.cardanoscan.io/transaction/52953e58921cdaa53011c9d8c5add57c0bb6433475233a0a140ed0e5a74ba13b) | 5524841 |
+
+- Agreement script address: `addr_test1wqvxu9lkztfh73w2amlh9zwy6vyak8kc6rgrt8kf6m5v8fqkt74n7`
+- State NFT policy id: `186e17f612d37f45caeeff7289c4d309db1ed8d0d0359ec9d6e8c3a4`, asset name `garantia-state`
+- Settings script address: `addr_test1wptfuu37zhfj9py4enzuarp767yuqw7hu0mcwge5zymza0gjy9hgn`
+- Settings NFT policy id: `569e723e15d3228495ccc5ce8c3ed789c03bd7e3f787233411362ebd`
+
+The CLI covers `settings-init`, `pause`, `unpause`, `fund` and `expire`. The
+claim, settlement and dispute transitions (`FileClaim`, `FinalizeClaim`,
+`MutualSettle`, `Challenge`, `ResolveDispute`, `ExpireDispute`) are exercised
+end-to-end on a local chain (`just test-integration`, 6/6 scenarios), not on
+preprod.
 
 ---
 

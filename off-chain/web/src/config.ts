@@ -66,7 +66,7 @@ export const HAS_PROVIDER_KEY =
   PROVIDER === "blockfrost"
     ? hasBlockfrost
     : PROVIDER === "koios"
-      ? hasKoios
+      ? true // Koios' public tier is keyless; KOIOS_TOKEN only raises limits
       : hasDemeter; // demeter (default)
 
 /** A human label for the active provider, for the UI. */
@@ -102,12 +102,10 @@ export function createProvider(): GarantiaProvider {
         );
       return new BlockfrostProvider(BLOCKFROST_PROJECT_ID);
     case "koios":
-      if (!hasKoios)
-        throw new Error(
-          "Falta KOIOS_TOKEN. Conseguí un token gratuito en https://koios.rest y " +
-            "pegalo en .env.local (PROVIDER=koios).",
-        );
-      return new KoiosProvider(koiosNetwork, KOIOS_TOKEN);
+      // Sin token: nivel público de Koios (un bearer vacío da 403).
+      return hasKoios
+        ? new KoiosProvider(koiosNetwork, KOIOS_TOKEN)
+        : new KoiosProvider(koiosNetwork);
     case "demeter":
     default:
       if (!hasDemeter)
