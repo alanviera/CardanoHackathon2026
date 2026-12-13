@@ -632,6 +632,32 @@ function Tablero({ demo, next, view }: { demo: Demo; next: () => void; view: Vie
   );
 }
 
+// ── Confirmación común: modal centrado con fondo oscuro, Cancelar / Confirmar ──
+function Confirmar({ title, text, ok = "Confirmar", onOk, onCancel }: {
+  title: string; text: ReactNode; ok?: string; onOk: () => void; onCancel: () => void;
+}) {
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => e.key === "Escape" && onCancel();
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [onCancel]);
+  return createPortal(
+    <div className="d-modal-fondo" onClick={onCancel}>
+      <div className="d-modal" role="alertdialog" aria-modal="true" aria-labelledby="d-conf-t" onClick={(e) => e.stopPropagation()}>
+        <div className="d-modal-body">
+          <p className="d-s" id="d-conf-t">{title}</p>
+          <div className="d-n">{text}</div>
+          <div className="d-flex d-gap d-mt">
+            <button className="d-btn d-bb" autoFocus onClick={onCancel}>Cancelar</button>
+            <button className="d-btn d-bt" onClick={onOk}>{ok}</button>
+          </div>
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
 // ── Ventana simulada de la billetera (conectar → revisar y firmar → listo) ──
 function WalletModal({ demo, set, amount, concept, costs, done = "Pago enviado", signLabel = "Firmar", onDone, onClose }: {
   demo: Demo; set: (d: Partial<Demo>) => void; amount: string; concept: string; costs?: string; done?: string; signLabel?: string; onDone: () => void; onClose: () => void;
@@ -732,6 +758,7 @@ function Pagos({ demo, set, view, goEnd }: { demo: Demo; set: (d: Partial<Demo>)
   const [renovar, setRenovar] = useState(false);
   const [renPlazo, setRenPlazo] = useState(24);
   const [renOk, setRenOk] = useState(false);
+  const [pide, setPide] = useState<"" | "fin" | "ren">("");
   const otraParte = tenant ? people.owner : view === "propietario" ? people.tenant : `${people.tenant} y ${people.owner}`;
   const selOk = sel !== null && demo.months[sel] !== "fut";
   // Datos de ejemplo de cada pago: mes k del contrato (diciembre 2026 = 0).
@@ -830,7 +857,7 @@ function Pagos({ demo, set, view, goEnd }: { demo: Demo; set: (d: Partial<Demo>)
             {finalizado ? (
               <button className="d-btn d-bb" onClick={goEnd}>Ver la devolución</button>
             ) : (
-              <button className="d-btn d-bt" onClick={() => set({ closed: "tenant" })}>Finalizar contrato</button>
+              <button className="d-btn d-bt" onClick={() => setPide("fin")}>Finalizar contrato</button>
             )}
             <button className={`d-btn ${finalizado ? "d-bt" : "d-bb"}`} onClick={() => { setRenovar(!renovar); setRenOk(false); }} aria-expanded={renovar}>
               Proponer renovación
@@ -848,12 +875,30 @@ function Pagos({ demo, set, view, goEnd }: { demo: Demo; set: (d: Partial<Demo>)
                       <button key={m} className={renPlazo === m ? "on" : ""} onClick={() => setRenPlazo(m)}>{m} meses</button>
                     ))}
                   </div>
-                  <button className="d-btn d-bt d-chico" onClick={() => setRenOk(true)}>Enviar propuesta</button>
+                  <button className="d-btn d-bt d-chico" onClick={() => setPide("ren")}>Enviar propuesta</button>
                 </>
               )}
             </div>
           )}
         </div>
+      )}
+      {pide === "fin" && (
+        <Confirmar
+          title="¿Finalizar el contrato?"
+          text={<>Se cierra la garantía y los <b>2.025 tUSD</b> guardados vuelven a {people.tenant} en una sola transacción. No se puede deshacer.</>}
+          ok="Sí, finalizar"
+          onOk={() => { set({ closed: "tenant" }); setPide(""); }}
+          onCancel={() => setPide("")}
+        />
+      )}
+      {pide === "ren" && (
+        <Confirmar
+          title="¿Enviar la propuesta de renovación?"
+          text={<>Le llega a {otraParte} una propuesta por <b>{renPlazo} meses</b> con las mismas reglas. Hasta que la acepte, no cambia nada.</>}
+          ok="Sí, enviar"
+          onOk={() => { setRenOk(true); setPide(""); }}
+          onCancel={() => setPide("")}
+        />
       )}
       {selOk && sel !== null && (demo.months[sel] === "pen" || demo.months[sel] === "imp") && (
         <div className="d-pago-det d-sube" id="d-pago-det" role="region" aria-label={`Pago de ${MONTHS_LONG[sel]}`}>
@@ -1132,6 +1177,7 @@ function Situacion() {
   const [informado, setInformado] = useState<Record<string, boolean>>({});
   const [segui, setSegui] = useState<Record<string, boolean>>({ "Belgrano 1820, 2.º A": true });
   const [aviso, setAviso] = useState("");
+  const [pideInf, setPideInf] = useState<(typeof SITUACION)[number] | null>(null);
   useEffect(() => {
     if (!aviso) return;
     const t = setTimeout(() => setAviso(""), 3200);
@@ -1183,7 +1229,7 @@ function Situacion() {
             <span role="cell" className="d-sit-acc">
               <button
                 className="d-btn d-bb d-chico"
-                onClick={() => { setInformado({ ...informado, [r.d]: true }); setAviso(`Informe de ${r.d} enviado a ${r.inq} y al propietario (maqueta: no se envía nada).`); }}
+                onClick={() => setPideInf(r)}
               >
                 {informado[r.d] ? "Informado ✓" : "Informar"}
               </button>
@@ -1200,6 +1246,19 @@ function Situacion() {
       </div>
       <p className="d-n d-mt">La inmobiliaria ve el estado y avisa a las partes. Nunca puede mover fondos. Direcciones y montos de ejemplo.</p>
       {aviso && <div className="d-toast" role="status">{aviso}</div>}
+      {pideInf && (
+        <Confirmar
+          title={`¿Enviar el informe de ${pideInf.d}?`}
+          text={<>Le llega a {pideInf.inq} y a {pideInf.own} el estado del contrato: {pideInf.est.toLowerCase()}. Maqueta: no se envía nada real.</>}
+          ok="Sí, enviar"
+          onOk={() => {
+            setInformado({ ...informado, [pideInf.d]: true });
+            setAviso(`Informe de ${pideInf.d} enviado a ${pideInf.inq} y ${pideInf.own}.`);
+            setPideInf(null);
+          }}
+          onCancel={() => setPideInf(null)}
+        />
+      )}
     </div>
   );
 }
@@ -1636,20 +1695,14 @@ function GuidedDemoInner({
           <button className="d-btn d-bb d-chico" onClick={() => setAskReset(true)}>Empezar de nuevo</button>
         </nav>
       )}
-      {askReset && createPortal(
-        <div className="d-modal-fondo" onClick={() => setAskReset(false)}>
-          <div className="d-modal" role="alertdialog" aria-modal="true" aria-labelledby="d-reset-t" onClick={(e) => e.stopPropagation()}>
-            <div className="d-modal-body">
-              <p className="d-s" id="d-reset-t">¿Reiniciar la demo y borrar todo?</p>
-              <p className="d-n">Se borran el rol, el nombre, la billetera conectada, los tildes, las firmas y los pagos simulados de este navegador. No se puede deshacer.</p>
-              <div className="d-flex d-gap d-mt">
-                <button className="d-btn d-bb" autoFocus onClick={() => setAskReset(false)}>Cancelar</button>
-                <button className="d-btn d-bt" onClick={reset}>Sí, borrar todo</button>
-              </div>
-            </div>
-          </div>
-        </div>,
-        document.body,
+      {askReset && (
+        <Confirmar
+          title="¿Reiniciar la demo y borrar todo?"
+          text="Se borran el rol, el nombre, la billetera conectada, los tildes, las firmas y los pagos simulados de este navegador. No se puede deshacer."
+          ok="Sí, borrar todo"
+          onOk={reset}
+          onCancel={() => setAskReset(false)}
+        />
       )}
     </BackCtx.Provider>
     </PeopleCtx.Provider>
