@@ -640,4 +640,283 @@ const PRINCIPAL = 10_000_000n;
     expect(lovelaceOf(remainderUtxos[0]!)).toBe(PRINCIPAL - SETTLE_B);
     expect(remainderUtxos[0]!.output.amount).toHaveLength(1); // lovelace only
   }, 600_000);
+
+  // The DISPUTE path, resolution branch (spec: Challenge → ResolveDispute). The
+  // depositor (A) challenges a pending 2/3 claim within the challenge window
+  // (CLAIM_PENDING → DISPUTED, no funds move), then the pre-accepted ARBITER
+  // resolves it with a bounded split (6 ADA to B, 4 ADA back to A) and burns the
+  // NFT (PAID). The arbiter is a SEPARATE wallet that co-signs — the payer's own
+  // signature does not satisfy the arbiter check — and B and A start empty, so
+  // the exact-balance assertions are non-vacuous.
+  it("funds, files a claim, the depositor challenges, then the arbiter resolves with a split", async () => {
+    const provider = new YaciProvider(indexerUrl, adminUrl);
+
+    const payer = await newWallet(provider);
+    const beneficiary = await newWallet(provider);
+    const depositor = await newWallet(provider);
+    const arbiter = await newWallet(provider);
+    const oracle0 = await newWallet(provider);
+    const oracle1 = await newWallet(provider);
+    const oracle2 = await newWallet(provider);
+
+    const payerAddress = await payer.getChangeAddress();
+    const payoutAddress = await beneficiary.getChangeAddress(); // B's share
+    const refundAddress = await depositor.getChangeAddress(); // A's remainder
+
+    await provider.addressTopup(payerAddress, "10"); // collateral
+    await provider.addressTopup(payerAddress, "10000");
+    await provider.addressTopup(payerAddress, "10000");
+    await poll(
+      () => provider.fetchAddressUTxOs(payerAddress),
+      (utxos) => utxos.length >= 3,
+    );
+
+    const network = await resolveNetwork(
+      {
+        network: "preview",
+        networkId: 0,
+        provider: { kind: "yaci", url: indexerUrl, adminUrl },
+        mnemonic: ["unused"],
+      },
+      provider,
+    );
+    const settingsInput = { provider, wallet: payer, network };
+
+    const launch = await launchSettings({ ...settingsInput, applyDelay: 0 });
+    await waitForTx(provider, await signAndSubmit(launch.built));
+    const settings = new ProtocolSettings({ ...settingsInput, deployment: launch.deployment });
+    expect(await settings.read()).toEqual({ paused: false, pending: null });
+
+    const contract = new GarantiaContract({ provider, network, wallet: payer, settings: settings.ref });
+
+    // FUND: 10 ADA, claims close 30s out, a LONG (120s) challenge window after
+    // that, and a far resolution deadline — the arbiter resolves well within it.
+    const RESOLVE_B = 6_000_000n; // 6 ADA to B, 4 ADA back to A.
+    const CHALLENGE_PERIOD = 120_000;
+    const fundNow = await chainTime(provider);
+    const claimDeadline = fundNow + 30_000;
+    const resolutionDeadline = claimDeadline + CHALLENGE_PERIOD + 120_000;
+    const terms: AgreementTerms = {
+      version: 1,
+      agreementId: "d15d15d15d15d15d15d15d15d15d15d1",
+      termsHash: "",
+      depositorCredential: await pkh(depositor),
+      beneficiaryCredential: await pkh(beneficiary),
+      refundAddress,
+      payoutAddress,
+      asset: ADA,
+      principalUnits: PRINCIPAL,
+      oracleKeys: [await pkh(oracle0), await pkh(oracle1), await pkh(oracle2)],
+      arbiterKey: await pkh(arbiter),
+      dueAt: claimDeadline,
+      claimDeadline,
+      challengePeriod: CHALLENGE_PERIOD,
+      resolutionDeadline,
+    };
+
+    const { built: fundTx, agreement } = await contract.fund(terms);
+    const fundHash = await signAndSubmit(fundTx);
+    await waitForTx(provider, fundHash);
+    console.log(`fund tx:     ${fundHash}`);
+    await poll(
+      () => contract.getStateUtxo(agreement),
+      (u) => u !== undefined,
+    );
+
+    // FILE CLAIM (2/3), well before the claim deadline.
+    const now = await chainTime(provider);
+    const claimAt = Math.floor(Math.min(now + 10_000, claimDeadline - 2_000) / 1000) * 1000;
+    const claim = {
+      claimAmount: RESOLVE_B,
+      evidenceCommitment: "a1b2c3d4e5f6",
+      claimNonce: "0badf00d0badf00d",
+      claimAt,
+    };
+    const fileTx = await contract.fileClaim(agreement, claim, [0, 1]);
+    await fileTx.sign({ signers: [beneficiary, oracle0, oracle1] });
+    await fileTx.sign();
+    await fileTx.submit();
+    const fileHash = fileTx.txHash;
+    await waitForTx(provider, fileHash);
+    console.log(`claim tx:    ${fileHash}`);
+    await poll(
+      () => contract.getStateUtxo(agreement),
+      (u) => u !== undefined && u.input.txHash === fileHash,
+    );
+
+    // CHALLENGE: the depositor disputes within the (long) challenge window. The
+    // state UTxO continues — same NFT, full principal — now DISPUTED.
+    const challengeTx = await contract.challenge(agreement, claim);
+    expect(challengeTx.validity?.until ?? 0).toBeLessThanOrEqual(claimDeadline + CHALLENGE_PERIOD);
+    await challengeTx.sign({ signers: [depositor] });
+    await challengeTx.sign();
+    await challengeTx.submit();
+    const challengeHash = challengeTx.txHash;
+    await waitForTx(provider, challengeHash);
+    console.log(`challenge tx:${challengeHash}`);
+    const disputed = await poll(
+      () => contract.getStateUtxo(agreement),
+      (u) => u !== undefined && u.input.txHash === challengeHash,
+    );
+    expect(lovelaceOf(disputed!)).toBe(PRINCIPAL); // no funds moved
+
+    // RESOLVE: the arbiter (a separate wallet) co-signs the split, then the payer.
+    const resolveTx = await contract.resolveDispute(agreement, RESOLVE_B);
+    expect(resolveTx.validity?.until ?? 0).toBeLessThanOrEqual(resolutionDeadline);
+    await resolveTx.sign({ signers: [arbiter] });
+    await resolveTx.sign();
+    await resolveTx.submit();
+    const resolveHash = resolveTx.txHash;
+    await waitForTx(provider, resolveHash, payoutAddress);
+    console.log(`resolve tx:  ${resolveHash}`);
+    expect(resolveHash).toMatch(/^[0-9a-f]{64}$/);
+
+    // PAID: the state UTxO is gone (NFT burned), B holds exactly its awarded
+    // share and A the remainder — the arbiter's split with no leak.
+    expect(await contract.getStateUtxo(agreement)).toBeUndefined();
+
+    const payoutUtxos = await provider.fetchAddressUTxOs(payoutAddress);
+    expect(payoutUtxos).toHaveLength(1);
+    expect(payoutUtxos[0]!.input.txHash).toBe(resolveHash);
+    expect(lovelaceOf(payoutUtxos[0]!)).toBe(RESOLVE_B);
+    expect(payoutUtxos[0]!.output.amount).toHaveLength(1); // lovelace only
+
+    const remainderUtxos = await provider.fetchAddressUTxOs(refundAddress);
+    expect(remainderUtxos).toHaveLength(1);
+    expect(remainderUtxos[0]!.input.txHash).toBe(resolveHash);
+    expect(lovelaceOf(remainderUtxos[0]!)).toBe(PRINCIPAL - RESOLVE_B);
+    expect(remainderUtxos[0]!.output.amount).toHaveLength(1); // lovelace only
+  }, 600_000);
+
+  // The DISPUTE path, expiry branch (spec: Challenge → ExpireDispute, ADR 0004).
+  // The depositor challenges a pending claim, the arbiter does NOT resolve before
+  // `resolutionDeadline`, and the full principal is refunded to the depositor
+  // (REFUNDED). A starts empty so the refund assertion is non-vacuous.
+  it("funds, files a claim, the depositor challenges, then the dispute expires and refunds A", async () => {
+    const provider = new YaciProvider(indexerUrl, adminUrl);
+
+    const payer = await newWallet(provider);
+    const beneficiary = await newWallet(provider);
+    const depositor = await newWallet(provider);
+    const arbiter = await newWallet(provider);
+    const oracle0 = await newWallet(provider);
+    const oracle1 = await newWallet(provider);
+    const oracle2 = await newWallet(provider);
+
+    const payerAddress = await payer.getChangeAddress();
+    const payoutAddress = await beneficiary.getChangeAddress();
+    const refundAddress = await depositor.getChangeAddress();
+
+    await provider.addressTopup(payerAddress, "10"); // collateral
+    await provider.addressTopup(payerAddress, "10000");
+    await provider.addressTopup(payerAddress, "10000");
+    await poll(
+      () => provider.fetchAddressUTxOs(payerAddress),
+      (utxos) => utxos.length >= 3,
+    );
+
+    const network = await resolveNetwork(
+      {
+        network: "preview",
+        networkId: 0,
+        provider: { kind: "yaci", url: indexerUrl, adminUrl },
+        mnemonic: ["unused"],
+      },
+      provider,
+    );
+    const settingsInput = { provider, wallet: payer, network };
+
+    const launch = await launchSettings({ ...settingsInput, applyDelay: 0 });
+    await waitForTx(provider, await signAndSubmit(launch.built));
+    const settings = new ProtocolSettings({ ...settingsInput, deployment: launch.deployment });
+    expect(await settings.read()).toEqual({ paused: false, pending: null });
+
+    const contract = new GarantiaContract({ provider, network, wallet: payer, settings: settings.ref });
+
+    // FUND: 10 ADA, claims close 30s out, a 60s challenge window, and a SHORT
+    // resolution deadline (45s out) so the dispute can expire during the test.
+    const CLAIM = 4_000_000n;
+    const CHALLENGE_PERIOD = 60_000;
+    const fundNow = await chainTime(provider);
+    const claimDeadline = fundNow + 30_000;
+    const resolutionDeadline = fundNow + 45_000;
+    const terms: AgreementTerms = {
+      version: 1,
+      agreementId: "e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2",
+      termsHash: "",
+      depositorCredential: await pkh(depositor),
+      beneficiaryCredential: await pkh(beneficiary),
+      refundAddress,
+      payoutAddress,
+      asset: ADA,
+      principalUnits: PRINCIPAL,
+      oracleKeys: [await pkh(oracle0), await pkh(oracle1), await pkh(oracle2)],
+      arbiterKey: await pkh(arbiter),
+      dueAt: claimDeadline,
+      claimDeadline,
+      challengePeriod: CHALLENGE_PERIOD,
+      resolutionDeadline,
+    };
+
+    const { built: fundTx, agreement } = await contract.fund(terms);
+    const fundHash = await signAndSubmit(fundTx);
+    await waitForTx(provider, fundHash);
+    console.log(`fund tx:      ${fundHash}`);
+    await poll(
+      () => contract.getStateUtxo(agreement),
+      (u) => u !== undefined,
+    );
+
+    // FILE CLAIM (2/3), well before the claim deadline.
+    const now = await chainTime(provider);
+    const claimAt = Math.floor(Math.min(now + 8_000, claimDeadline - 2_000) / 1000) * 1000;
+    const claim = {
+      claimAmount: CLAIM,
+      evidenceCommitment: "a1b2c3d4e5f6",
+      claimNonce: "0badf00d0badf00d",
+      claimAt,
+    };
+    const fileTx = await contract.fileClaim(agreement, claim, [0, 1]);
+    await fileTx.sign({ signers: [beneficiary, oracle0, oracle1] });
+    await fileTx.sign();
+    await fileTx.submit();
+    const fileHash = fileTx.txHash;
+    await waitForTx(provider, fileHash);
+    console.log(`claim tx:     ${fileHash}`);
+    await poll(
+      () => contract.getStateUtxo(agreement),
+      (u) => u !== undefined && u.input.txHash === fileHash,
+    );
+
+    // CHALLENGE within the window, before the resolution deadline.
+    const challengeTx = await contract.challenge(agreement, claim);
+    await challengeTx.sign({ signers: [depositor] });
+    await challengeTx.sign();
+    await challengeTx.submit();
+    const challengeHash = challengeTx.txHash;
+    await waitForTx(provider, challengeHash);
+    console.log(`challenge tx: ${challengeHash}`);
+    await poll(
+      () => contract.getStateUtxo(agreement),
+      (u) => u !== undefined && u.input.txHash === challengeHash,
+    );
+
+    // The arbiter never resolves. Wait out the resolution deadline, then EXPIRE
+    // the dispute — permissionless, triggered and paid by the payer.
+    await waitUntil(provider, resolutionDeadline + 2_000);
+    const expireTx = await contract.expireDispute(agreement);
+    const expireHash = await signAndSubmit(expireTx);
+    await waitForTx(provider, expireHash, refundAddress);
+    console.log(`expire tx:    ${expireHash}`);
+    expect(expireHash).toMatch(/^[0-9a-f]{64}$/);
+
+    // REFUNDED: the state UTxO is gone (NFT burned), and the depositor's
+    // (initially empty) address holds exactly the principal and nothing else.
+    expect(await contract.getStateUtxo(agreement)).toBeUndefined();
+    const refundUtxos = await provider.fetchAddressUTxOs(refundAddress);
+    expect(refundUtxos).toHaveLength(1);
+    expect(refundUtxos[0]!.input.txHash).toBe(expireHash);
+    expect(lovelaceOf(refundUtxos[0]!)).toBe(PRINCIPAL);
+    expect(refundUtxos[0]!.output.amount).toHaveLength(1); // lovelace only
+  }, 600_000);
 });

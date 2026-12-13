@@ -280,6 +280,7 @@ function agreementDatumData(terms: AgreementTerms, claim: DatumState): Data {
 /** State constructors: `State` is an enum, so each variant is `Constr n []`. */
 const STATE_FUNDED = mConStr0([]);
 const STATE_CLAIM_PENDING = mConStr1([]);
+const STATE_DISPUTED = mConStr(2, []);
 
 /** The FUNDED `Datum` as Mesh Plutus data (claim fields empty). */
 export function fundedDatumData(terms: AgreementTerms): Data {
@@ -328,19 +329,44 @@ export function claimPendingDatumData(
   });
 }
 
+/**
+ * The DISPUTED `Datum` as Mesh Plutus data: the CLAIM_PENDING datum with ONLY
+ * `state` flipped to DISPUTED. The recorded claim (amount, evidence, nonce,
+ * claim_at) is preserved — the validator's Challenge transition requires the
+ * continuing output to equal the input datum with just the state changed.
+ */
+export function disputedDatumData(
+  terms: AgreementTerms,
+  claim: ClaimRecord,
+): Data {
+  return agreementDatumData(terms, {
+    state: STATE_DISPUTED,
+    claimAmount: claim.claimAmount,
+    evidenceCommitment: claim.evidenceCommitment,
+    claimNonce: claim.claimNonce,
+    claimAt: claim.claimAt,
+  });
+}
+
 // Redeemers. StateMintAction: MintState = 0, BurnState = 1. Redeemer:
 // MutualSettle = 0, FileClaim = 1, Challenge = 2, FinalizeClaim = 3,
 // ResolveDispute = 4, ExpireUnclaimed = 5, ExpireDispute = 6. FileClaim carries
-// the attested claim (amount, evidence commitment, nonce) the certifiers co-sign.
+// the attested claim (amount, evidence commitment, nonce) the certifiers co-sign;
+// ResolveDispute carries the arbiter's `to_beneficiary` share of the split.
 const MINT_STATE = mConStr0([]);
 const BURN_STATE = mConStr1([]);
+const CHALLENGE = mConStr(2, []);
 const EXPIRE_UNCLAIMED = mConStr(5, []);
+const EXPIRE_DISPUTE = mConStr(6, []);
 const FINALIZE_CLAIM = mConStr(3, []);
 const fileClaimRedeemer = (claim: ClaimRecord): Data =>
   mConStr(1, [claim.claimAmount, claim.evidenceCommitment, claim.claimNonce]);
 // MutualSettle = constructor 0, carrying the beneficiary's share of the split.
 const mutualSettleRedeemer = (toBeneficiary: bigint): Data =>
   mConStr(0, [toBeneficiary]);
+// ResolveDispute = constructor 4, carrying the beneficiary's share of the split.
+const resolveDisputeRedeemer = (toBeneficiary: bigint): Data =>
+  mConStr(4, [toBeneficiary]);
 
 export type GarantiaContractInput = {
   /** Reads chain state (UTxOs, protocol parameters, cost models) and submits. */
@@ -708,6 +734,214 @@ export class GarantiaContract {
         // Both A and B must sign (seen in extra_signatories).
         guard.pubKey({ keyHash: depositorCredential }),
         guard.pubKey({ keyHash: beneficiaryCredential }),
+      ],
+      { payer: this.wallet },
+    );
+  };
+
+  /**
+   * Build the CHALLENGE transaction: the depositor (A) disputes a pending claim
+   * within the challenge window. A CONTINUING-OUTPUT transition (like
+   * `fileClaim`), never a payout: CLAIM_PENDING → DISPUTED, the state NFT and the
+   * untouched principal continue at the script address, and ONLY the datum's
+   * state flips. This blocks the ordinary payout (`finalizeClaim`) and hands the
+   * decision to the arbiter.
+   *
+   * No funds move, so on-chain this transition is NOT gated by the pause flag,
+   * but the Settings reference input is still required (`protocol_settings.read`
+   * runs for every spend branch), so it is included here too.
+   *
+   * `claim` must be the SAME attested claim recorded by `fileClaim` (amount,
+   * evidence commitment, nonce and `claimAt`): the validator requires the
+   * continuing datum to equal the input datum with only the state changed, so
+   * any mismatch is rejected. The built transaction REQUIRES the depositor as a
+   * signer — that wallet must sign the returned tx before it is submitted:
+   *   await built.sign({ signers: [depositorWallet] });
+   *   await built.sign(); // the payer
+   * `until` is the transaction's validity upper bound (POSIX ms); the whole
+   * interval must end at or before the window end `claimDeadline +
+   * challengePeriod`. Because Mesh's exclusive `invalid_hereafter` can land up to
+   * one slot past the value passed, the default keeps a ~2 s margin below the
+   * window end (slot-floored), the same guidance as `fileClaim`. Returns the
+   * built, UNSIGNED transaction.
+   */
+  challenge = async (
+    agreement: Agreement,
+    claim: ClaimRecord,
+    until: number = Math.floor(
+      (agreement.terms.claimDeadline + agreement.terms.challengePeriod - 2_000) / 1000,
+    ) * 1000,
+  ): Promise<BuiltTx> => {
+    const settingsUtxo = await findSettingsUtxo(this.provider, this.settings);
+    if (settingsUtxo === undefined) {
+      throw new Error(
+        `Settings UTxO not found at ${this.settings.address}. ` +
+          "Launch the Settings instance first (`just settings-init`).",
+      );
+    }
+    const stateUtxo = await this.getStateUtxo(agreement);
+    if (stateUtxo === undefined) {
+      throw new Error("No claim-pending state UTxO found at the agreement's script address.");
+    }
+    const { asset, principalUnits } = agreement.terms;
+
+    // The continuing output keeps the EXACT principal plus the state NFT.
+    const lockedValue =
+      asset.policyId === "" && asset.assetName === ""
+        ? { lovelace: principalUnits, [agreement.stateNftUnit]: 1n }
+        : {
+            [asset.policyId + asset.assetName]: principalUnits,
+            [agreement.stateNftUnit]: 1n,
+          };
+
+    return this.builder.build(
+      [
+        spend.plutus({
+          utxo: stateUtxo,
+          script: { code: agreement.garantiaScript, version: LANGUAGE_VERSION },
+          redeemer: { data: CHALLENGE },
+          label: "agreement",
+        }),
+        output({
+          address: agreement.scriptAddress,
+          value: lockedValue,
+          datum: { type: "inline", data: disputedDatumData(agreement.terms, claim) },
+          label: "agreement",
+        }),
+        referenceInput({ utxo: settingsUtxo, label: "settings" }),
+        // The depositor authorises their own challenge (seen in extra_signatories).
+        guard.pubKey({ keyHash: agreement.terms.depositorCredential }),
+        // Within the challenge window: the whole interval ends at or before the
+        // window end (both anchors are immutable agreement parameters).
+        validity({ until }),
+      ],
+      { payer: this.wallet },
+    );
+  };
+
+  /**
+   * Build the RESOLVE DISPUTE transaction: the pre-accepted arbiter settles a
+   * dispute with a bounded split — `toBeneficiary` of the principal to
+   * `payout_address` (B), the remainder to `refund_address` (A), together
+   * EXACTLY the principal — and burns the state NFT (PAID, terminal). Like
+   * `mutualSettle`, but authorised by the arbiter's signature (ADR 0002), not by
+   * A+B, and only while the dispute is live and before `resolutionDeadline`.
+   *
+   * The built transaction REQUIRES the arbiter as a signer — that wallet must
+   * sign the returned tx before it is submitted:
+   *   await built.sign({ signers: [arbiterWallet] });
+   *   await built.sign(); // the payer
+   * `toBeneficiary` is in the asset's minimal units and must be in
+   * `[0, principalUnits]`; a zero-value share skips its output. `until` is the
+   * transaction's validity upper bound (POSIX ms); the whole interval must end
+   * at or before `resolutionDeadline`. Because Mesh's exclusive
+   * `invalid_hereafter` can land up to one slot past the value passed, the
+   * default keeps a ~2 s margin below the deadline (slot-floored). Returns the
+   * built, UNSIGNED transaction.
+   */
+  resolveDispute = async (
+    agreement: Agreement,
+    toBeneficiary: bigint,
+    until: number = Math.floor((agreement.terms.resolutionDeadline - 2_000) / 1000) * 1000,
+  ): Promise<BuiltTx> => {
+    const settingsUtxo = await findSettingsUtxo(this.provider, this.settings);
+    if (settingsUtxo === undefined) {
+      throw new Error(
+        `Settings UTxO not found at ${this.settings.address}. ` +
+          "Launch the Settings instance first (`just settings-init`).",
+      );
+    }
+    const stateUtxo = await this.getStateUtxo(agreement);
+    if (stateUtxo === undefined) {
+      throw new Error("No disputed state UTxO found at the agreement's script address.");
+    }
+    const { asset, principalUnits, payoutAddress, refundAddress, arbiterKey } =
+      agreement.terms;
+    const stateNameHex = stringToHex(STATE_TOKEN_NAME);
+
+    const isAda = asset.policyId === "" && asset.assetName === "";
+    const valueOf = (amount: bigint) =>
+      isAda ? { lovelace: amount } : { [asset.policyId + asset.assetName]: amount };
+    const toDepositor = principalUnits - toBeneficiary;
+
+    // Pay the beneficiary its share and the depositor the remainder, burning the
+    // state NFT. Skip a zero-value output (a full award to either party).
+    return this.builder.build(
+      [
+        spend.plutus({
+          utxo: stateUtxo,
+          script: { code: agreement.garantiaScript, version: LANGUAGE_VERSION },
+          redeemer: { data: resolveDisputeRedeemer(toBeneficiary) },
+          label: "agreement",
+        }),
+        mint.plutus({
+          script: { code: agreement.garantiaScript, version: LANGUAGE_VERSION },
+          redeemer: { data: BURN_STATE },
+          assets: { [stateNameHex]: -1n },
+        }),
+        ...(toBeneficiary > 0n
+          ? [output({ address: payoutAddress, value: valueOf(toBeneficiary), label: "payout" })]
+          : []),
+        ...(toDepositor > 0n
+          ? [output({ address: refundAddress, value: valueOf(toDepositor), label: "refund" })]
+          : []),
+        referenceInput({ utxo: settingsUtxo, label: "settings" }),
+        // The pre-accepted arbiter authorises the resolution (ADR 0002).
+        guard.pubKey({ keyHash: arbiterKey }),
+        // Before the resolution deadline (the deadline instant still counts).
+        validity({ until }),
+      ],
+      { payer: this.wallet },
+    );
+  };
+
+  /**
+   * Build the EXPIRE DISPUTE transaction: the arbiter failed to resolve before
+   * `resolutionDeadline` (ADR 0004), so return the FULL principal to
+   * `refund_address` and burn the state NFT (REFUNDED, terminal). Mirrors
+   * `expireUnclaimed`, but from a DISPUTED agreement and timed against the
+   * resolution deadline. Permissionless: the validity interval starts strictly
+   * after `resolutionDeadline`, which is how the validator reads time. Returns
+   * the built, UNSIGNED transaction.
+   */
+  expireDispute = async (agreement: Agreement): Promise<BuiltTx> => {
+    const settingsUtxo = await findSettingsUtxo(this.provider, this.settings);
+    if (settingsUtxo === undefined) {
+      throw new Error(
+        `Settings UTxO not found at ${this.settings.address}. ` +
+          "Launch the Settings instance first (`just settings-init`).",
+      );
+    }
+    const stateUtxo = await this.getStateUtxo(agreement);
+    if (stateUtxo === undefined) {
+      throw new Error("No disputed state UTxO found at the agreement's script address.");
+    }
+    const stateNameHex = stringToHex(STATE_TOKEN_NAME);
+    const { asset, principalUnits, refundAddress } = agreement.terms;
+
+    const refundValue =
+      asset.policyId === "" && asset.assetName === ""
+        ? { lovelace: principalUnits }
+        : { [asset.policyId + asset.assetName]: principalUnits };
+
+    return this.builder.build(
+      [
+        spend.plutus({
+          utxo: stateUtxo,
+          script: { code: agreement.garantiaScript, version: LANGUAGE_VERSION },
+          redeemer: { data: EXPIRE_DISPUTE },
+          label: "agreement",
+        }),
+        mint.plutus({
+          script: { code: agreement.garantiaScript, version: LANGUAGE_VERSION },
+          redeemer: { data: BURN_STATE },
+          assets: { [stateNameHex]: -1n },
+        }),
+        output({ address: refundAddress, value: refundValue, label: "refund" }),
+        referenceInput({ utxo: settingsUtxo, label: "settings" }),
+        // The resolution deadline has passed: the lower bound is strictly after
+        // it (ms → slot), so the whole interval is after `resolutionDeadline`.
+        validity({ from: agreement.terms.resolutionDeadline + 1 }),
       ],
       { payer: this.wallet },
     );

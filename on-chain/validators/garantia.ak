@@ -22,16 +22,19 @@ use protocol_settings
 // validator's address, and disbursement happens by SPENDING that UTxO under
 // the validator's rules — never by an application key (ADR 0001).
 //
-// This V1 implements the happy path:
-//   • Fund — enforced by the MINT policy: mint exactly one state NFT, lock the
-//     exact principal at the script address, and leave a FUNDED datum (ADR
-//     0003/0005). Sending funds to the script address does NOT run the spend
-//     validator, so initialisation is guarded here, not in `spend`.
-//   • ExpireUnclaimed — a spend branch: after `claim_deadline` (checked via the
-//     transaction validity interval, ADR / US 25), with no pending claim,
-//     return the full principal to `refund_address` and burn the state NFT →
-//     REFUNDED.
-// The remaining lifecycle actions stay fail-closed until later tickets.
+// Fund is enforced by the MINT policy: mint exactly one state NFT, lock the
+// exact principal at the script address, and leave a FUNDED datum (ADR
+// 0003/0005). Sending funds to the script address does NOT run the spend
+// validator, so initialisation is guarded in `mint`, not in `spend`. The spend
+// purpose enforces the full lifecycle: ExpireUnclaimed (refund an unclaimed
+// agreement after `claim_deadline`), FileClaim (2/3 quorum → CLAIM_PENDING),
+// FinalizeClaim (payout once the challenge window is over → PAID), MutualSettle
+// (A+B co-signed split → terminal), and the dispute path — Challenge (the
+// depositor disputes within the challenge window → DISPUTED), ResolveDispute
+// (the arbiter settles a dispute with a bounded split → PAID) and ExpireDispute
+// (refund the depositor if the arbiter does not resolve in time → REFUNDED).
+// All timing is read from the transaction validity interval, never a frontend
+// clock (ADR / US 25).
 //
 // `garantia` is ONE validator exposing both a `mint` and a `spend` purpose: the
 // state NFT's policy id is therefore the script's own hash, so the spend side
@@ -131,9 +134,19 @@ pub type Redeemer {
   /// recorded on chain (and later paid by FinalizeClaim) is the one attested —
   /// a signature cannot be stretched to a different amount, evidence or nonce.
   FileClaim { claim_amount: Int, evidence_commitment: ByteArray, claim_nonce: ByteArray }
+  /// The depositor (A) disputes a pending claim within the challenge window: a
+  /// CONTINUING-OUTPUT transition (not a payout) that moves CLAIM_PENDING →
+  /// DISPUTED, preserving every other parameter. Blocks the ordinary payout
+  /// (FinalizeClaim) and hands the decision to the pre-accepted arbiter.
   Challenge
   FinalizeClaim
-  ResolveDispute
+  /// The pre-accepted arbiter resolves a dispute with a bounded split:
+  /// `to_beneficiary` to `payout_address` (B), the remainder
+  /// (`principal_units - to_beneficiary`) to `refund_address` (A). Both shares
+  /// are non-negative and together they conserve EXACTLY the principal. Burns
+  /// the state NFT → terminal (ADR 0002: the arbiter authorises by co-signing
+  /// the transaction body).
+  ResolveDispute { to_beneficiary: Int }
   ExpireUnclaimed
   ExpireDispute
 }
@@ -213,11 +226,13 @@ validator garantia(
     }
   }
 
-  /// Spend branch. Reads the Settings UTxO as a reference input (ADR 0006) so
-  /// nothing is released while the protocol is paused. `ExpireUnclaimed`,
-  /// `FileClaim`, `FinalizeClaim` and `MutualSettle` are implemented; the
-  /// remaining actions (`Challenge`, `ResolveDispute`, `ExpireDispute`) stay
-  /// fail-closed until later tickets.
+  /// Spend branch. Reads the Settings UTxO as a reference input (ADR 0006) so no
+  /// value is released while the protocol is paused. Every lifecycle action is
+  /// implemented: `ExpireUnclaimed`, `FileClaim`, `FinalizeClaim`,
+  /// `MutualSettle`, and the dispute path `Challenge`, `ResolveDispute` and
+  /// `ExpireDispute`. `Challenge` moves no funds, so it alone is not pause-gated
+  /// (the Settings reference input is still required — `protocol_settings.read`
+  /// runs for every branch).
   spend(
     datum: Option<Datum>,
     redeemer: Redeemer,
@@ -524,9 +539,200 @@ validator garantia(
           payouts_ok,
         }
       }
-      Challenge -> False
-      ResolveDispute -> False
-      ExpireDispute -> False
+      // Challenge: the depositor disputes a pending claim WITHIN the challenge
+      // window. A CONTINUING-OUTPUT transition (like FileClaim), never a payout:
+      // CLAIM_PENDING → DISPUTED, state NFT and principal untouched, every other
+      // parameter preserved. This blocks the ordinary payout and hands the
+      // decision to the arbiter. No funds move, so it is NOT pause-gated.
+      Challenge -> {
+        expect Some(d) = datum
+        // This very input, and the script hash it is locked under (= the state
+        // NFT policy id, since mint and spend share the hash).
+        expect Some(own_input) =
+          list.find(tx.inputs, fn(input) { input.output_reference == input_ref })
+        expect Script(own_hash) = own_input.output.address.payment_credential
+        // One agreement per transaction (ADR 0003): exactly one script input.
+        let script_inputs =
+          list.filter(
+            tx.inputs,
+            fn(input) {
+              when input.output.address.payment_credential is {
+                Script(_) -> True
+                _ -> False
+              }
+            },
+          )
+        // The state NFT the spent input carries (one token of this policy).
+        expect [Pair(held_name, 1)] =
+          own_input.output.value |> tokens(own_hash) |> dict.to_pairs()
+        // Exactly one continuing output at this script's own address.
+        expect [cont] =
+          list.filter(tx.outputs, fn(output) { is_own_script(output, own_hash) })
+        expect InlineDatum(raw) = cont.datum
+        expect out: Datum = raw
+        let signed = fn(k) { list.has(tx.extra_signatories, k) }
+        // The datum the dispute must continue as: ONLY `state` flips to
+        // DISPUTED; every other field (the recorded claim included) is preserved.
+        let expected = Datum { ..d, state: Disputed }
+        and {
+          // Only a pending claim can be challenged.
+          d.state == ClaimPending,
+          list.length(script_inputs) == 1,
+          // The depositor authorises their own challenge.
+          signed(d.depositor_credential),
+          // Within the challenge window: the whole validity interval ends at or
+          // before its end `claim_deadline + challenge_period` (the end instant
+          // still belongs to the window `[claim_deadline, claim_deadline +
+          // challenge_period]`, mirroring FileClaim's inclusive deadline). After
+          // the window FinalizeClaim takes over, so the two never overlap.
+          interval.is_entirely_before(
+            tx.validity_range,
+            d.claim_deadline + d.challenge_period + 1,
+          ),
+          // The continuing output keeps the SAME state NFT and the EXACT
+          // principal — nothing is skimmed.
+          quantity_of(cont.value, own_hash, held_name) == 1,
+          asset_quantity(cont.value, d.asset_id) == d.principal_units,
+          // The state NFT is neither minted nor burned: it continues.
+          (tx.mint |> tokens(own_hash) |> dict.to_pairs()) == [],
+          // Flip ONLY the state; preserve every other parameter.
+          out == expected,
+        }
+      }
+      // ResolveDispute: the pre-accepted arbiter settles a dispute with a
+      // bounded split — `to_beneficiary` to `payout_address` (B), the remainder
+      // to `refund_address` (A) — and burns the state NFT. Terminal → PAID. Like
+      // MutualSettle, but authorised by the arbiter's signature (ADR 0002), not
+      // by A+B, and only while the dispute is live and before the resolution
+      // deadline.
+      ResolveDispute { to_beneficiary } -> {
+        expect Some(d) = datum
+        expect Some(own_input) =
+          list.find(tx.inputs, fn(input) { input.output_reference == input_ref })
+        expect Script(own_hash) = own_input.output.address.payment_credential
+        // One agreement per transaction (ADR 0003): exactly one script input, so
+        // a single payout output cannot settle two agreements at once.
+        let script_inputs =
+          list.filter(
+            tx.inputs,
+            fn(input) {
+              when input.output.address.payment_credential is {
+                Script(_) -> True
+                _ -> False
+              }
+            },
+          )
+        // The state NFT this input carries is the one burned.
+        expect [Pair(held_name, 1)] =
+          own_input.output.value |> tokens(own_hash) |> dict.to_pairs()
+        expect [Pair(burned_name, -1)] =
+          tx.mint |> tokens(own_hash) |> dict.to_pairs()
+        // How much of the principal asset lands at an address.
+        let paid_to =
+          fn(addr: Address) {
+            list.foldl(
+              tx.outputs,
+              0,
+              fn(output, acc) {
+                if output.address == addr {
+                  acc + asset_quantity(output.value, d.asset_id)
+                } else {
+                  acc
+                }
+              },
+            )
+          }
+        // The remainder is fixed from the principal, so the split sums to EXACTLY
+        // the principal by construction — no inflation. Both shares are
+        // non-negative. The beneficiary gets its share, the depositor the
+        // remainder; when both addresses are the same, one output cannot be
+        // counted for both halves — require the single total instead.
+        let to_depositor = d.principal_units - to_beneficiary
+        let signed = fn(k) { list.has(tx.extra_signatories, k) }
+        let payouts_ok =
+          if d.payout_address == d.refund_address {
+            paid_to(d.payout_address) >= d.principal_units
+          } else {
+            paid_to(d.payout_address) >= to_beneficiary && paid_to(
+              d.refund_address,
+            ) >= to_depositor
+          }
+        and {
+          // No payout is released while the protocol is paused (ADR 0006).
+          !settings.pause_protocol,
+          // Only a live dispute can be resolved — never a pending, funded or
+          // terminal agreement.
+          d.state == Disputed,
+          list.length(script_inputs) == 1,
+          held_name == burned_name,
+          // The pre-accepted arbiter authorises the resolution (ADR 0002).
+          signed(d.arbiter_key),
+          // Before the resolution deadline: the whole validity interval ends at
+          // or before it (the deadline instant still belongs to the resolve
+          // window; after it ExpireDispute takes over, so the two never overlap).
+          interval.is_entirely_before(
+            tx.validity_range,
+            d.resolution_deadline + 1,
+          ),
+          // A non-negative split that conserves the principal (US 20/24).
+          to_beneficiary >= 0,
+          to_depositor >= 0,
+          payouts_ok,
+        }
+      }
+      // ExpireDispute: the arbiter failed to resolve before `resolution_deadline`
+      // (ADR 0004), so refund the FULL principal to the depositor and burn the
+      // state NFT. Terminal → REFUNDED. Mirrors ExpireUnclaimed, but from DISPUTED
+      // and timed against the resolution deadline.
+      ExpireDispute -> {
+        expect Some(d) = datum
+        expect Some(own_input) =
+          list.find(tx.inputs, fn(input) { input.output_reference == input_ref })
+        expect Script(own_hash) = own_input.output.address.payment_credential
+        // One agreement per transaction (ADR 0003): exactly one script input.
+        let script_inputs =
+          list.filter(
+            tx.inputs,
+            fn(input) {
+              when input.output.address.payment_credential is {
+                Script(_) -> True
+                _ -> False
+              }
+            },
+          )
+        // The spent input carries exactly this one state NFT, and it is burned.
+        expect [Pair(held_name, 1)] =
+          own_input.output.value |> tokens(own_hash) |> dict.to_pairs()
+        expect [Pair(burned_name, -1)] =
+          tx.mint |> tokens(own_hash) |> dict.to_pairs()
+        // The full principal of `asset_id` goes back to `refund_address`.
+        let refunded =
+          list.foldl(
+            tx.outputs,
+            0,
+            fn(output, acc) {
+              if output.address == d.refund_address {
+                acc + asset_quantity(output.value, d.asset_id)
+              } else {
+                acc
+              }
+            },
+          )
+        and {
+          // Nothing is released while the protocol is paused (ADR 0006).
+          !settings.pause_protocol,
+          // Only a live dispute can expire into a refund.
+          d.state == Disputed,
+          list.length(script_inputs) == 1,
+          held_name == burned_name,
+          // The resolution deadline has passed: the whole validity interval is
+          // strictly AFTER `resolution_deadline` (the deadline instant still
+          // belongs to the resolve window, so a timely ResolveDispute cannot
+          // overlap this branch).
+          interval.is_entirely_after(tx.validity_range, d.resolution_deadline),
+          refunded >= d.principal_units,
+        }
+      }
     }
   }
 
@@ -888,20 +1094,6 @@ test fail_expire_two_agreements_share_one_refund() fail {
     }
   let tx = valid_expire_tx()
   run_expire(funded_datum(), Transaction { ..tx, inputs: list.push(tx.inputs, second) })
-}
-
-test fail_unimplemented_redeemer_still_fail_closed() fail {
-  // A still-unimplemented action (Challenge) must stay rejected: the remaining
-  // lifecycle branches land in later tickets and are fail-closed until then.
-  garantia.spend(
-    mock_output_reference(0),
-    test_settings_policy,
-    test_settings_token_name,
-    Some(funded_datum()),
-    Challenge,
-    mock_output_reference(5),
-    valid_expire_tx(),
-  )
 }
 
 // ---- FileClaim (spend) -------------------------------------------------------
@@ -1676,6 +1868,648 @@ test fail_mutual_settle_two_agreements_share_one_tx() fail {
   run_mutual_settle(
     funded_datum(),
     settle_to_b,
+    Transaction { ..tx, inputs: list.push(tx.inputs, second) },
+  )
+}
+
+// ---- Challenge (spend) -------------------------------------------------------
+
+/// The CLAIM_PENDING datum a dispute acts on: 4 ADA claimed, filed at 90, a
+/// challenge window of 20 (ends at claim_deadline + challenge_period = 120), and
+/// a resolution deadline of 200.
+fn disputable_datum() -> Datum {
+  Datum { ..finalize_datum(), resolution_deadline: 200 }
+}
+
+/// The DISPUTED datum a Challenge continues to: the disputable datum with ONLY
+/// `state` flipped. Every other field (the recorded claim included) is preserved.
+fn disputed_datum() -> Datum {
+  Datum { ..disputable_datum(), state: Disputed }
+}
+
+/// The CLAIM_PENDING state UTxO being challenged.
+fn challenge_input() -> Input {
+  Input {
+    output_reference: mock_output_reference(5),
+    output: Output {
+      address: address.from_script(test_policy_id),
+      value: from_lovelace(10_000_000) |> add(test_policy_id, state_nft_name, 1),
+      datum: InlineDatum(disputable_datum()),
+      reference_script: None,
+    },
+  }
+}
+
+/// A valid Challenge: the depositor signs, within the challenge window (ends at
+/// 120), the state NFT and the full principal continue, and ONLY the state flips
+/// to DISPUTED. No funds move, so the protocol is live but pause is irrelevant.
+fn valid_challenge_tx() -> Transaction {
+  Transaction {
+    ..placeholder,
+    inputs: [challenge_input()],
+    outputs: [claim_output(disputed_datum())],
+    extra_signatories: [test_depositor],
+    validity_range: interval.before(110),
+  }
+    |> with_settings(False)
+}
+
+fn run_challenge(datum: Datum, tx: Transaction) -> Bool {
+  garantia.spend(
+    mock_output_reference(0),
+    test_settings_policy,
+    test_settings_token_name,
+    Some(datum),
+    Challenge,
+    mock_output_reference(5),
+    tx,
+  )
+}
+
+test success_challenge_disputes_pending_claim() {
+  run_challenge(disputable_datum(), valid_challenge_tx())
+}
+
+test success_challenge_at_window_end() {
+  // Upper bound == claim_deadline + challenge_period (120): the window end
+  // instant still belongs to the challenge window, so a challenge is admitted.
+  run_challenge(
+    disputable_datum(),
+    Transaction { ..valid_challenge_tx(), validity_range: interval.before(120) },
+  )
+}
+
+test success_challenge_when_paused() {
+  // Challenge moves no funds, so it is NOT pause-gated: it succeeds even while
+  // the protocol is paused (the Settings reference input is still present).
+  run_challenge(disputable_datum(), valid_challenge_tx() |> with_settings(True))
+}
+
+test fail_challenge_after_window_end() fail {
+  // The interval reaches past the window end (120): too late to challenge.
+  run_challenge(
+    disputable_datum(),
+    Transaction { ..valid_challenge_tx(), validity_range: interval.before(150) },
+  )
+}
+
+test fail_challenge_interval_crosses_window_end() fail {
+  run_challenge(
+    disputable_datum(),
+    Transaction { ..valid_challenge_tx(), validity_range: interval.between(110, 130) },
+  )
+}
+
+test fail_challenge_with_open_validity_range() fail {
+  // An open upper bound (PositiveInfinity) is never entirely before the window.
+  run_challenge(
+    disputable_datum(),
+    Transaction { ..valid_challenge_tx(), validity_range: interval.after(50) },
+  )
+}
+
+test fail_challenge_wrong_signer() fail {
+  // The beneficiary, not the depositor, signs: only A may challenge.
+  run_challenge(
+    disputable_datum(),
+    Transaction { ..valid_challenge_tx(), extra_signatories: [test_beneficiary] },
+  )
+}
+
+test fail_challenge_no_signature() fail {
+  run_challenge(
+    disputable_datum(),
+    Transaction { ..valid_challenge_tx(), extra_signatories: [] },
+  )
+}
+
+test fail_challenge_from_funded_state() fail {
+  // Only a pending claim can be challenged — never a funded agreement.
+  run_challenge(
+    Datum { ..disputable_datum(), state: Funded },
+    valid_challenge_tx(),
+  )
+}
+
+test fail_challenge_from_disputed_state() fail {
+  // No second challenge: the agreement is already disputed.
+  run_challenge(disputed_datum(), valid_challenge_tx())
+}
+
+test fail_challenge_state_stays_claim_pending() fail {
+  // The continuing output must flip to DISPUTED, not stay CLAIM_PENDING.
+  run_challenge(
+    disputable_datum(),
+    Transaction {
+      ..valid_challenge_tx(),
+      outputs: [claim_output(disputable_datum())],
+    },
+  )
+}
+
+test fail_challenge_mutates_claim_amount() fail {
+  // A challenge may not rewrite the recorded claim amount.
+  let out = Datum { ..disputed_datum(), claim_amount: 5_000_000 }
+  run_challenge(
+    disputable_datum(),
+    Transaction { ..valid_challenge_tx(), outputs: [claim_output(out)] },
+  )
+}
+
+test fail_challenge_mutates_evidence_commitment() fail {
+  let out = Datum { ..disputed_datum(), evidence_commitment: "other-evidence" }
+  run_challenge(
+    disputable_datum(),
+    Transaction { ..valid_challenge_tx(), outputs: [claim_output(out)] },
+  )
+}
+
+test fail_challenge_mutates_claim_nonce() fail {
+  let out = Datum { ..disputed_datum(), claim_nonce: "other-nonce" }
+  run_challenge(
+    disputable_datum(),
+    Transaction { ..valid_challenge_tx(), outputs: [claim_output(out)] },
+  )
+}
+
+test fail_challenge_mutates_immutable_agreement_id() fail {
+  let out = Datum { ..disputed_datum(), agreement_id: "different-agreement" }
+  run_challenge(
+    disputable_datum(),
+    Transaction { ..valid_challenge_tx(), outputs: [claim_output(out)] },
+  )
+}
+
+test fail_challenge_burns_state_nft() fail {
+  // The state NFT must continue, not be burned, in a Challenge.
+  run_challenge(
+    disputable_datum(),
+    Transaction {
+      ..valid_challenge_tx(),
+      mint: from_asset(test_policy_id, state_nft_name, -1),
+    },
+  )
+}
+
+test fail_challenge_skims_principal() fail {
+  // The continuing output keeps one lovelace less than the principal.
+  let out =
+    Output {
+      address: address.from_script(test_policy_id),
+      value: from_lovelace(9_999_999) |> add(test_policy_id, state_nft_name, 1),
+      datum: InlineDatum(disputed_datum()),
+      reference_script: None,
+    }
+  run_challenge(
+    disputable_datum(),
+    Transaction { ..valid_challenge_tx(), outputs: [out] },
+  )
+}
+
+test fail_challenge_without_settings_reference() fail {
+  // No Settings reference input: `protocol_settings.read` finds none and the
+  // spend fails closed, even though Challenge itself does not read the flag.
+  run_challenge(
+    disputable_datum(),
+    Transaction {
+      ..placeholder,
+      inputs: [challenge_input()],
+      outputs: [claim_output(disputed_datum())],
+      extra_signatories: [test_depositor],
+      validity_range: interval.before(110),
+    },
+  )
+}
+
+test fail_challenge_two_agreements_share_one_tx() fail {
+  // Two script inputs in one tx (double satisfaction): exactly one is allowed.
+  let second =
+    Input {
+      output_reference: mock_output_reference(6),
+      output: Output {
+        address: address.from_script(test_other_policy_id),
+        value: from_lovelace(10_000_000) |> add(test_other_policy_id, state_nft_name, 1),
+        datum: InlineDatum(disputable_datum()),
+        reference_script: None,
+      },
+    }
+  let tx = valid_challenge_tx()
+  run_challenge(
+    disputable_datum(),
+    Transaction { ..tx, inputs: list.push(tx.inputs, second) },
+  )
+}
+
+// ---- ResolveDispute (spend) --------------------------------------------------
+
+/// The DISPUTED state UTxO being resolved.
+fn disputed_input() -> Input {
+  Input {
+    output_reference: mock_output_reference(5),
+    output: Output {
+      address: address.from_script(test_policy_id),
+      value: from_lovelace(10_000_000) |> add(test_policy_id, state_nft_name, 1),
+      datum: InlineDatum(disputed_datum()),
+      reference_script: None,
+    },
+  }
+}
+
+/// The arbiter's split: 3 ADA to the beneficiary, the remainder to the depositor.
+const resolve_to_b: Int = 3_000_000
+
+/// A valid ResolveDispute: the arbiter signs, before the resolution deadline
+/// (200), `resolve_to_b` goes to B and the remainder to A (together exactly the
+/// principal), the state NFT is burned, the protocol is live, one script input.
+fn valid_resolve_tx() -> Transaction {
+  Transaction {
+    ..placeholder,
+    inputs: [disputed_input()],
+    outputs: [
+      payout(beneficiary_address(), resolve_to_b),
+      payout(depositor_address(), 10_000_000 - resolve_to_b),
+    ],
+    mint: from_asset(test_policy_id, state_nft_name, -1),
+    extra_signatories: [test_arbiter],
+    validity_range: interval.before(150),
+  }
+    |> with_settings(False)
+}
+
+fn run_resolve(datum: Datum, to_beneficiary: Int, tx: Transaction) -> Bool {
+  garantia.spend(
+    mock_output_reference(0),
+    test_settings_policy,
+    test_settings_token_name,
+    Some(datum),
+    ResolveDispute { to_beneficiary },
+    mock_output_reference(5),
+    tx,
+  )
+}
+
+test success_resolve_splits_principal() {
+  run_resolve(disputed_datum(), resolve_to_b, valid_resolve_tx())
+}
+
+test success_resolve_at_resolution_deadline() {
+  // Upper bound == resolution_deadline (200): the deadline instant still belongs
+  // to the resolve window, so the arbiter can still resolve.
+  run_resolve(
+    disputed_datum(),
+    resolve_to_b,
+    Transaction { ..valid_resolve_tx(), validity_range: interval.before(200) },
+  )
+}
+
+test success_resolve_full_to_beneficiary() {
+  // The arbiter awards the entire principal to the beneficiary.
+  run_resolve(
+    disputed_datum(),
+    10_000_000,
+    Transaction {
+      ..valid_resolve_tx(),
+      outputs: [payout(beneficiary_address(), 10_000_000)],
+    },
+  )
+}
+
+test success_resolve_full_to_depositor() {
+  // The arbiter awards the entire principal back to the depositor (0 to B).
+  run_resolve(
+    disputed_datum(),
+    0,
+    Transaction {
+      ..valid_resolve_tx(),
+      outputs: [payout(depositor_address(), 10_000_000)],
+    },
+  )
+}
+
+test success_resolve_same_payout_and_refund_address() {
+  // Payout and refund share an address: a single output of the whole principal
+  // satisfies both halves.
+  let d = Datum { ..disputed_datum(), payout_address: depositor_address() }
+  let tx =
+    Transaction {
+      ..valid_resolve_tx(),
+      outputs: [payout(depositor_address(), 10_000_000)],
+    }
+      |> with_settings(False)
+  run_resolve(d, resolve_to_b, tx)
+}
+
+test fail_resolve_signed_by_depositor_not_arbiter() fail {
+  // The depositor signs instead of the arbiter: only the arbiter may resolve.
+  run_resolve(
+    disputed_datum(),
+    resolve_to_b,
+    Transaction { ..valid_resolve_tx(), extra_signatories: [test_depositor] },
+  )
+}
+
+test fail_resolve_signed_by_beneficiary_not_arbiter() fail {
+  run_resolve(
+    disputed_datum(),
+    resolve_to_b,
+    Transaction { ..valid_resolve_tx(), extra_signatories: [test_beneficiary] },
+  )
+}
+
+test fail_resolve_no_signature() fail {
+  run_resolve(
+    disputed_datum(),
+    resolve_to_b,
+    Transaction { ..valid_resolve_tx(), extra_signatories: [] },
+  )
+}
+
+test fail_resolve_after_resolution_deadline() fail {
+  run_resolve(
+    disputed_datum(),
+    resolve_to_b,
+    Transaction { ..valid_resolve_tx(), validity_range: interval.before(250) },
+  )
+}
+
+test fail_resolve_interval_crosses_deadline() fail {
+  run_resolve(
+    disputed_datum(),
+    resolve_to_b,
+    Transaction { ..valid_resolve_tx(), validity_range: interval.between(150, 250) },
+  )
+}
+
+test fail_resolve_with_open_validity_range() fail {
+  run_resolve(
+    disputed_datum(),
+    resolve_to_b,
+    Transaction { ..valid_resolve_tx(), validity_range: interval.after(50) },
+  )
+}
+
+test fail_resolve_from_claim_pending() fail {
+  // A pending claim must be challenged first; it cannot be resolved directly.
+  run_resolve(disputable_datum(), resolve_to_b, valid_resolve_tx())
+}
+
+test fail_resolve_from_funded() fail {
+  run_resolve(
+    Datum { ..disputed_datum(), state: Funded },
+    resolve_to_b,
+    valid_resolve_tx(),
+  )
+}
+
+test fail_resolve_negative_beneficiary_share() fail {
+  // A negative share: the depositor is paid `principal + 1` and B nothing, so
+  // ONLY `to_beneficiary >= 0` rejects it.
+  run_resolve(
+    disputed_datum(),
+    -1,
+    Transaction {
+      ..valid_resolve_tx(),
+      outputs: [payout(depositor_address(), 10_000_001)],
+    },
+  )
+}
+
+test fail_resolve_inflates_beneficiary_share() fail {
+  // A share over the principal: B is paid `principal + 1` and A nothing, so the
+  // remainder is negative and ONLY `to_depositor >= 0` rejects it.
+  run_resolve(
+    disputed_datum(),
+    10_000_001,
+    Transaction {
+      ..valid_resolve_tx(),
+      outputs: [payout(beneficiary_address(), 10_000_001)],
+    },
+  )
+}
+
+test fail_resolve_skims_principal() fail {
+  // The depositor is underpaid by one unit: the split no longer conserves the
+  // principal.
+  run_resolve(
+    disputed_datum(),
+    resolve_to_b,
+    Transaction {
+      ..valid_resolve_tx(),
+      outputs: [
+        payout(beneficiary_address(), resolve_to_b),
+        payout(depositor_address(), 10_000_000 - resolve_to_b - 1),
+      ],
+    },
+  )
+}
+
+test fail_resolve_same_address_single_output_double_counted() fail {
+  // Payout and refund share an address. A single 7 ADA output (the remainder)
+  // must NOT be counted for both the 3 ADA share and the 7 ADA remainder: only
+  // requiring the full 10 ADA total rejects the leak.
+  let d = Datum { ..disputed_datum(), payout_address: depositor_address() }
+  let tx =
+    Transaction {
+      ..valid_resolve_tx(),
+      outputs: [payout(depositor_address(), 10_000_000 - resolve_to_b)],
+    }
+      |> with_settings(False)
+  run_resolve(d, resolve_to_b, tx)
+}
+
+test fail_resolve_without_burning_state_nft() fail {
+  run_resolve(
+    disputed_datum(),
+    resolve_to_b,
+    Transaction { ..valid_resolve_tx(), mint: zero },
+  )
+}
+
+test fail_resolve_when_paused() fail {
+  run_resolve(disputed_datum(), resolve_to_b, valid_resolve_tx() |> with_settings(True))
+}
+
+test resolve_blocked_when_paused_but_allowed_when_unpaused() {
+  // The pause switch is the ONLY variable (ADR 0006): the same arbiter-signed
+  // split, toggled by `pause_protocol`. Paused → REJECTED; unpaused → ALLOWED.
+  !run_resolve(disputed_datum(), resolve_to_b, valid_resolve_tx() |> with_settings(True)) && run_resolve(
+    disputed_datum(),
+    resolve_to_b,
+    valid_resolve_tx() |> with_settings(False),
+  )
+}
+
+test fail_resolve_without_settings_reference() fail {
+  run_resolve(
+    disputed_datum(),
+    resolve_to_b,
+    Transaction {
+      ..placeholder,
+      inputs: [disputed_input()],
+      outputs: [
+        payout(beneficiary_address(), resolve_to_b),
+        payout(depositor_address(), 10_000_000 - resolve_to_b),
+      ],
+      mint: from_asset(test_policy_id, state_nft_name, -1),
+      extra_signatories: [test_arbiter],
+      validity_range: interval.before(150),
+    },
+  )
+}
+
+test fail_resolve_two_agreements_share_one_tx() fail {
+  let second =
+    Input {
+      output_reference: mock_output_reference(6),
+      output: Output {
+        address: address.from_script(test_other_policy_id),
+        value: from_lovelace(10_000_000) |> add(test_other_policy_id, state_nft_name, 1),
+        datum: InlineDatum(disputed_datum()),
+        reference_script: None,
+      },
+    }
+  let tx = valid_resolve_tx()
+  run_resolve(
+    disputed_datum(),
+    resolve_to_b,
+    Transaction { ..tx, inputs: list.push(tx.inputs, second) },
+  )
+}
+
+// ---- ExpireDispute (spend) ---------------------------------------------------
+
+/// A valid ExpireDispute: the resolution deadline (200) has passed, the full
+/// principal returns to the depositor, the state NFT is burned, protocol live.
+fn valid_expire_dispute_tx() -> Transaction {
+  Transaction {
+    ..placeholder,
+    inputs: [disputed_input()],
+    outputs: [payout(depositor_address(), 10_000_000)],
+    mint: from_asset(test_policy_id, state_nft_name, -1),
+    validity_range: interval.after(201),
+  }
+    |> with_settings(False)
+}
+
+fn run_expire_dispute(datum: Datum, tx: Transaction) -> Bool {
+  garantia.spend(
+    mock_output_reference(0),
+    test_settings_policy,
+    test_settings_token_name,
+    Some(datum),
+    ExpireDispute,
+    mock_output_reference(5),
+    tx,
+  )
+}
+
+test success_expire_dispute_refunds_depositor_after_deadline() {
+  run_expire_dispute(disputed_datum(), valid_expire_dispute_tx())
+}
+
+test fail_expire_dispute_exactly_at_deadline() fail {
+  // Lower bound == resolution_deadline: that instant still belongs to the
+  // resolve window, so the arbiter could still resolve — no refund yet.
+  run_expire_dispute(
+    disputed_datum(),
+    Transaction { ..valid_expire_dispute_tx(), validity_range: interval.after(200) },
+  )
+}
+
+test fail_expire_dispute_before_deadline() fail {
+  run_expire_dispute(
+    disputed_datum(),
+    Transaction { ..valid_expire_dispute_tx(), validity_range: interval.after(100) },
+  )
+}
+
+test fail_expire_dispute_interval_crosses_deadline() fail {
+  run_expire_dispute(
+    disputed_datum(),
+    Transaction { ..valid_expire_dispute_tx(), validity_range: interval.between(150, 250) },
+  )
+}
+
+test fail_expire_dispute_with_open_validity_range() fail {
+  run_expire_dispute(
+    disputed_datum(),
+    Transaction { ..valid_expire_dispute_tx(), validity_range: interval.everything },
+  )
+}
+
+test fail_expire_dispute_from_claim_pending() fail {
+  // An unchallenged pending claim must not refund through the dispute-expiry path.
+  run_expire_dispute(disputable_datum(), valid_expire_dispute_tx())
+}
+
+test fail_expire_dispute_from_funded() fail {
+  run_expire_dispute(
+    Datum { ..disputed_datum(), state: Funded },
+    valid_expire_dispute_tx(),
+  )
+}
+
+test fail_expire_dispute_partial_refund() fail {
+  run_expire_dispute(
+    disputed_datum(),
+    Transaction {
+      ..valid_expire_dispute_tx(),
+      outputs: [payout(depositor_address(), 9_999_999)],
+    },
+  )
+}
+
+test fail_expire_dispute_refund_to_operator_even_when_signed() fail {
+  // The principal must go to `refund_address`, not to a signing operator.
+  let operator = address.from_verification_key(test_operator)
+  run_expire_dispute(
+    disputed_datum(),
+    Transaction {
+      ..valid_expire_dispute_tx(),
+      outputs: [payout(operator, 10_000_000)],
+      extra_signatories: [test_operator],
+    },
+  )
+}
+
+test fail_expire_dispute_without_burning_state_nft() fail {
+  run_expire_dispute(
+    disputed_datum(),
+    Transaction { ..valid_expire_dispute_tx(), mint: zero },
+  )
+}
+
+test fail_expire_dispute_when_paused() fail {
+  run_expire_dispute(disputed_datum(), valid_expire_dispute_tx() |> with_settings(True))
+}
+
+test fail_expire_dispute_without_settings_reference() fail {
+  run_expire_dispute(
+    disputed_datum(),
+    Transaction {
+      ..placeholder,
+      inputs: [disputed_input()],
+      outputs: [payout(depositor_address(), 10_000_000)],
+      mint: from_asset(test_policy_id, state_nft_name, -1),
+      validity_range: interval.after(201),
+    },
+  )
+}
+
+test fail_expire_dispute_two_agreements_share_one_tx() fail {
+  let second =
+    Input {
+      output_reference: mock_output_reference(6),
+      output: Output {
+        address: address.from_script(test_other_policy_id),
+        value: from_lovelace(10_000_000) |> add(test_other_policy_id, state_nft_name, 1),
+        datum: InlineDatum(disputed_datum()),
+        reference_script: None,
+      },
+    }
+  let tx = valid_expire_dispute_tx()
+  run_expire_dispute(
+    disputed_datum(),
     Transaction { ..tx, inputs: list.push(tx.inputs, second) },
   )
 }
