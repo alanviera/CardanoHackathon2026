@@ -785,3 +785,20 @@ body { font-size: 17px; }
   .d-app .d-barra .d-ahorro { display: none; }
   .d-app .d-barra .d-seg button { padding: 5px 8px; font-size: 13px; }
 }
+
+/* ══════════════ Avisos (toasts) y spinner de conexión ══════════════ */
+@keyframes t-gira { to { transform: rotate(360deg); } }
+.t-spin { display: inline-block; width: 1em; height: 1em; flex: none; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: t-gira .7s linear infinite; vertical-align: -.15em; opacity: .85; }
+.t-con { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.t-pila { position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); z-index: 60; display: flex; flex-direction: column; gap: 8px; width: min(460px, 92vw); pointer-events: none; }
+.t-toast { pointer-events: auto; display: flex; align-items: flex-start; gap: 12px; background: var(--d-tinta); color: #fff; padding: 12px 12px 12px 14px; border-radius: 12px; box-shadow: 0 10px 30px rgba(17,20,18,.25); font-size: 14.5px; line-height: 1.35; animation: d-sube .25s ease both; }
+.t-ico { flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: 13px; margin-top: 1px; }
+.t-ok .t-ico { background: var(--d-verde-c); color: var(--d-verde); }
+.t-err .t-ico { background: var(--d-rojo-c); color: var(--d-rojo); }
+.t-info .t-ico { background: var(--d-arena); color: var(--d-t-o); }
+.t-err { box-shadow: 0 10px 30px rgba(17,20,18,.25), inset 3px 0 0 var(--d-rojo); }
+.t-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.t-txt span { opacity: .8; overflow-wrap: anywhere; }
+.t-x { flex: none; background: none; border: 0; color: inherit; opacity: .6; font-size: 20px; line-height: 1; cursor: pointer; padding: 0 4px; }
+.t-x:hover, .t-x:focus-visible { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .t-spin { animation-duration: 2s; } .t-toast { animation: none; } }

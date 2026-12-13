@@ -6,6 +6,7 @@ import { Component, createContext, useContext, useEffect, useMemo, useRef, useSt
 
 import type { ConnectedWallet } from "./wallet.js";
 import { getLang, iniciarIdioma, setLang, type Lang } from "./i18n.js";
+import { Spinner, toast } from "./toast.js";
 
 // ── Numbers of the example (Alan's spec 3) ───────────────────────────────────
 export const RENT = 750;
@@ -955,19 +956,31 @@ function WalletModal({ demo, set, amount, concept, costs, done = "Pago enviado",
 }) {
   const named = demo.wallet === "Eternl" || demo.wallet === "Lace";
   const [wallet, setWallet] = useState<"Eternl" | "Lace" | "">(named ? (demo.wallet as "Eternl" | "Lace") : "");
-  const [step, setStep] = useState<"pick" | "connect" | "sign" | "busy" | "ok">(named ? "sign" : "pick");
+  const [step, setStep] = useState<"pick" | "connect" | "connecting" | "sign" | "busy" | "ok">(named ? "sign" : "pick");
+  const waiting = step === "busy" || step === "connecting";
   useEffect(() => {
-    if (step !== "busy") return;
-    const t = setTimeout(() => setStep("ok"), 1400);
-    return () => clearTimeout(t);
-  }, [step]);
+    if (step === "busy") {
+      const t = setTimeout(() => { setStep("ok"); toast.ok(done, "Registrado en Cardano (maqueta)."); }, 1400);
+      return () => clearTimeout(t);
+    }
+    if (step === "connecting") {
+      const t = setTimeout(() => {
+        const w = wallet || "Eternl";
+        set({ wallet: w });
+        setStep("sign");
+        toast.ok(`Billetera conectada: ${w}`, "Red de prueba (maqueta).");
+      }, 900);
+      return () => clearTimeout(t);
+    }
+  }, [step]); // eslint-disable-line react-hooks/exhaustive-deps
+  const cancel = (what: string) => { toast.info(what, "No se firmó ni se movió nada."); onClose(); };
   useEffect(() => {
-    const k = (e: KeyboardEvent) => e.key === "Escape" && step !== "busy" && onClose();
+    const k = (e: KeyboardEvent) => e.key === "Escape" && !waiting && onClose();
     window.addEventListener("keydown", k);
     return () => window.removeEventListener("keydown", k);
   }, [step, onClose]);
   return createPortal(
-    <div className="d-modal-fondo" onClick={() => step !== "busy" && onClose()}>
+    <div className="d-modal-fondo" onClick={() => !waiting && onClose()}>
       <div className="d-modal" role="dialog" aria-modal="true" aria-label="Billetera" onClick={(e) => e.stopPropagation()}>
         <div className="d-modal-top">
           <b>{wallet || "Elegí tu billetera"}</b>
@@ -981,13 +994,15 @@ function WalletModal({ demo, set, amount, concept, costs, done = "Pago enviado",
             ))}
           </div>
         )}
-        {step === "connect" && (
+        {(step === "connect" || step === "connecting") && (
           <div className="d-modal-body">
             <div className="d-modal-sitio"><Key size={26} /><div><b>Garantía en Cardano</b><span className="d-n">quiere conectarse a tu billetera</span></div></div>
             <p className="d-n">Va a ver tu dirección y pedirte que firmes. No puede mover fondos sin tu firma.</p>
             <div className="d-flex d-gap">
-              <button className="d-btn d-bb" onClick={onClose}>Cancelar</button>
-              <button className="d-btn d-bt" onClick={() => { set({ wallet: wallet || "Eternl" }); setStep("sign"); }}>Conectar</button>
+              <button className="d-btn d-bb" disabled={waiting} onClick={() => cancel("Conexión cancelada")}>Cancelar</button>
+              <button className="d-btn d-bt t-con" disabled={waiting} aria-busy={waiting} onClick={() => setStep("connecting")}>
+                {waiting ? <><Spinner /> Conectando…</> : "Conectar"}
+              </button>
             </div>
           </div>
         )}
@@ -1006,9 +1021,9 @@ function WalletModal({ demo, set, amount, concept, costs, done = "Pago enviado",
               <Row k="Comisión de red" v="≈ 0,18 tADA" />
             )}
             <div className="d-flex d-gap d-mt">
-              <button className="d-btn d-bb" disabled={step === "busy"} onClick={onClose}>Rechazar</button>
-              <button className="d-btn d-bt" disabled={step === "busy"} onClick={() => setStep("busy")}>
-                {step === "busy" ? "Firmando…" : signLabel}
+              <button className="d-btn d-bb" disabled={waiting} onClick={() => cancel("Firma rechazada")}>Rechazar</button>
+              <button className="d-btn d-bt t-con" disabled={waiting} aria-busy={waiting} onClick={() => setStep("busy")}>
+                {waiting ? <><Spinner /> Firmando…</> : signLabel}
               </button>
             </div>
           </div>
