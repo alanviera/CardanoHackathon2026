@@ -88,6 +88,7 @@ function peopleOf(d: Demo): People {
   };
 }
 const PeopleCtx = createContext<People>(peopleOf(START));
+const BackCtx = createContext<(() => void) | null>(null);
 const usePeople = () => useContext(PeopleCtx);
 
 export const SCREENS = [
@@ -269,9 +270,13 @@ function Entrar({ demo, set, next }: { demo: Demo; set: (d: Partial<Demo>) => vo
 
 // ── Botón genérico para avanzar en los pasos del inicio ─────────────────────
 function Seguir({ onClick, disabled, note, children = "Seguir" }: { onClick: () => void; disabled?: boolean; note?: string; children?: ReactNode }) {
+  const back = useContext(BackCtx);
   return (
     <div className="d-seguir">
-      <button className="d-btn d-bt" disabled={disabled} onClick={onClick}>{children}</button>
+      <div className="d-seguir-btns">
+        {back && <button className="d-btn d-bb" onClick={back}>Anterior</button>}
+        <button className="d-btn d-bt" disabled={disabled} onClick={onClick}>{children}</button>
+      </div>
       {note && <p className="d-n">{note}</p>}
     </div>
   );
@@ -313,18 +318,13 @@ function Simular({ demo, set, next }: { demo: Demo; set: (d: Partial<Demo>) => v
             onChange={(e) => setTxt(e.target.value)}
             aria-label="Alquiler mensual en USD"
           />
-          <div className="d-rapidos" aria-label="Montos rápidos">
-            {[500, 750, 1000, 1500].map((v) => (
-              <button key={v} className={`d-chip ${rent === v ? "on" : ""}`} onClick={() => setTxt(String(v))}>USD {usd(v)}</button>
-            ))}
-          </div>
-          <p className="d-n">Garantía de ejemplo: 3 meses de alquiler. Escribí el monto, mové la barra o tocá uno.</p>
-          <label className="d-n d-mt">Duración del contrato</label>
-          <div className="d-rapidos" aria-label="Duración del contrato">
+          <p className="d-n">Escribí el monto o mové la barra. La garantía de ejemplo es de 3 meses de alquiler.</p>
+          <span className="d-n d-mt">Duración del contrato</span>
+          <div className="d-seg d-seg-plazo" aria-label="Duración del contrato">
             {[12, 24, 36].map((m) => (
-              <button key={m} className={`d-chip ${plazo === m ? "on" : ""}`} onClick={() => set({ plazo: m })}>{m} meses</button>
+              <button key={m} className={plazo === m ? "on" : ""} onClick={() => set({ plazo: m })}>{m} meses</button>
             ))}
-            <button className={`d-chip ${otro ? "on" : ""}`} onClick={() => set({ plazo: Number(otroTxt) || 48 })}>Otro</button>
+            <button className={otro ? "on" : ""} onClick={() => set({ plazo: Number(otroTxt) || 48 })}>Otro</button>
             {otro && (
               <span className="d-plazo-otro">
                 <input
@@ -341,16 +341,6 @@ function Simular({ demo, set, next }: { demo: Demo; set: (d: Partial<Demo>) => v
               </span>
             )}
           </div>
-          <div className="d-reparto" aria-label="Cómo se reparten los 3 meses">
-            <div className="d-reparto-barra">
-              <i style={{ flex: 9 }} />
-              <i style={{ flex: 1 }} />
-            </div>
-            <div className="d-reparto-et">
-              <span><i className="g" />Guardado · 90 %</span>
-              <span><i className="c" />Costos · 10 %</span>
-            </div>
-          </div>
         </div>
         <div className="d-sim-res">
           <Row k="Contrato" v={`${plazo} meses · hasta ${finDe(plazo)}`} />
@@ -360,13 +350,18 @@ function Simular({ demo, set, next }: { demo: Demo; set: (d: Partial<Demo>) => v
           <p className="d-n">
             Cubre <b>{nf1.format(rent ? b / rent : 0)}</b> meses de alquiler. Sin rendimientos. Los costos se descuentan, no se suman.
           </p>
+          <span className="d-tip">
+            <button type="button" className="d-tip-btn" aria-describedby="d-tip-plata">¿Qué pasa con la plata? <i aria-hidden="true">i</i></button>
+            <span className="d-tip-pop" role="tooltip" id="d-tip-plata">
+              <ol className="d-recorrido">
+              <li><b>Hoy</b><span>Depositás USD {usd(g)} una sola vez, en vez de pagar un seguro.</span></li>
+              <li><b>Durante los {plazo} meses</b><span>Quedan guardados {usd(b)} en Cardano. Nadie los puede mover por fuera de las reglas.</span></li>
+              <li><b>Al terminar</b><span>Si se cumplió, te vuelven los {usd(b)}. Si faltaron dos meses seguidos, los cobra el dueño.</span></li>
+            </ol>
+            </span>
+          </span>
         </div>
       </div>
-      <ol className="d-recorrido" aria-label="Qué pasa con la plata">
-        <li><b>Hoy</b><span>Depositás USD {usd(g)} una sola vez, en vez de pagar un seguro.</span></li>
-        <li><b>Durante los {plazo} meses</b><span>Quedan guardados {usd(b)} en Cardano. Nadie los puede mover por fuera de las reglas.</span></li>
-        <li><b>Al terminar</b><span>Si se cumplió, te vuelven los {usd(b)}. Si faltaron dos meses seguidos, los cobra el dueño.</span></li>
-      </ol>
       <Seguir disabled={!rent} onClick={next} />
     </div>
   );
@@ -1191,6 +1186,7 @@ function GuidedDemoInner({
 
   return (
     <PeopleCtx.Provider value={people}>
+    <BackCtx.Provider value={onboarding && stepIdx > 0 ? prev : null}>
       <div className="d-frame" key={screen}>
         <div className="d-barra">
           <b><Key size={20} /> Garantía <small>en Cardano</small></b>
@@ -1246,7 +1242,6 @@ function GuidedDemoInner({
       )}
       {onboarding ? (
         <nav className="d-guion" aria-label="Pasos para empezar">
-          <button className="d-btn d-bb d-chico" onClick={prev} disabled={stepIdx <= 0}>Atrás</button>
           <ol>
             {steps.map((t, k) => (
               <li key={t.id}>
@@ -1271,6 +1266,7 @@ function GuidedDemoInner({
           <button className="d-btn d-bb d-chico" onClick={reset}>Empezar de nuevo</button>
         </nav>
       )}
+    </BackCtx.Provider>
     </PeopleCtx.Provider>
   );
 }
