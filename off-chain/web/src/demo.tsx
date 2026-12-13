@@ -1916,7 +1916,7 @@ function advance(months: MonthState[]): MonthState[] {
 }
 function Reloj({ demo, set, onEnd }: { demo: Demo; set: (d: Partial<Demo>) => void; onEnd: () => void }) {
   const [play, setPlay] = useState(false);
-  const [min, setMin] = useState(false);
+  const [min, setMin] = useState(true);
   const imp = demo.months.includes("imp");
   const done = demo.months.every((m) => m === "ent");
   const now = Math.max(0, demo.months.findIndex((m) => m === "pen" || m === "fut" || m === "imp"));
@@ -1936,16 +1936,36 @@ function Reloj({ demo, set, onEnd }: { demo: Demo; set: (d: Partial<Demo>) => vo
     const t = setTimeout(() => set({ months: advance(demo.months) }), 750);
     return () => clearTimeout(t);
   }, [play, done, imp, demo.months, set]);
+  const titulo = done ? "Contrato cumplido" : `Mes ${mes} de 12 · ${MONTHS_LONG[Math.min(11, now)]}`;
+  const puedePlay = !done && !imp;
+  const playBtn = (
+    <button
+      className={`d-play ${play ? "on" : ""}`}
+      onClick={() => setPlay((x) => !x)}
+      disabled={!puedePlay}
+      aria-label={play ? "Pausar" : "Avanzar los meses"}
+      title={play ? "Pausar" : "Avanzar los meses"}
+    >
+      {play ? (
+        <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><rect x="2.5" y="2" width="3.2" height="10" rx="1" fill="currentColor" /><rect x="8.3" y="2" width="3.2" height="10" rx="1" fill="currentColor" /></svg>
+      ) : (
+        <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M4 2.2v9.6a.8.8 0 0 0 1.2.7l7.6-4.8a.8.8 0 0 0 0-1.4L5.2 1.5A.8.8 0 0 0 4 2.2z" fill="currentColor" /></svg>
+      )}
+    </button>
+  );
   if (min)
     return (
-      <button className="d-reloj d-reloj-min" onClick={() => setMin(false)} aria-label="Mostrar el contrato mes a mes">
-        Mes {mes} de 12
-      </button>
+      <div className="d-reloj d-reloj-min" role="region" aria-label="Contrato mes a mes">
+        {playBtn}
+        <span>{titulo}</span>
+        <button className="d-reloj-x" onClick={() => setMin(false)} aria-label="Mostrar el contrato mes a mes" title="Mostrar los meses">+</button>
+      </div>
     );
   return (
     <div className="d-reloj" role="region" aria-label="Contrato mes a mes">
-      <div className="d-flex d-between">
-        <b>{done ? "Contrato cumplido" : `Mes ${mes} de 12 · ${MONTHS_LONG[Math.min(11, now)]}`}</b>
+      <div className="d-flex d-between d-reloj-cab">
+        {playBtn}
+        <b>{titulo}</b>
         <button className="d-reloj-x" onClick={() => setMin(true)} aria-label="Achicar">–</button>
       </div>
       <div className="d-reloj-nav">
@@ -1970,11 +1990,7 @@ function Reloj({ demo, set, onEnd }: { demo: Demo; set: (d: Partial<Demo>) => vo
         <button className="d-btn d-bt d-wide" onClick={onEnd}>Ver el cierre</button>
       ) : imp ? (
         <button className="d-btn d-bb d-wide" onClick={() => jump(now)}>Hay un impago · ponerse al día</button>
-      ) : (
-        <button className="d-btn d-bb d-wide" onClick={() => setPlay((x) => !x)}>
-          {play ? "⏸ Pausar" : "▶ Avanzar los meses"}
-        </button>
-      )}
+      ) : null}
     </div>
   );
 }

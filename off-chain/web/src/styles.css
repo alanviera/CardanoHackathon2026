@@ -740,3 +740,14 @@ body { font-size: 17px; }
 .d-pagacon .d-link { margin-left: 4px; }
 .d-pad .d-cobro { margin-top: 14px; }
 .d-scroll-in { padding-bottom: 28px; }
+
+/* Reproductor de meses: arranca achicado, con botón de reproducir */
+.d-reloj.d-reloj-min { all: unset; position: fixed; right: max(16px, calc((100vw - 1120px) / 2)); bottom: 110px; z-index: 7; display: flex; align-items: center; gap: 10px; padding: 6px 8px 6px 6px; background: #fff; border-radius: 99px; box-shadow: 0 0 0 1px var(--d-linea), 0 8px 24px rgba(17,20,18,.14); font-size: 14px; font-weight: 700; color: var(--d-tinta); animation: d-sube .3s ease both; }
+.d-reloj-cab { gap: 10px; align-items: center; }
+.d-reloj-cab b { flex: 1; }
+.d-play { all: unset; box-sizing: border-box; cursor: pointer; width: 34px; height: 34px; border-radius: 50%; background: var(--d-t); color: #fff; display: grid; place-items: center; flex: none; }
+.d-play:hover { filter: brightness(.92); }
+.d-play.on { background: var(--d-tinta); }
+.d-play:disabled { background: var(--d-linea); color: var(--d-t3); cursor: not-allowed; }
+.d-play:focus-visible { outline: 3px solid var(--d-arena); outline-offset: 2px; }
+@media (max-width: 760px) { .d-reloj.d-reloj-min { right: 12px; bottom: 104px; } }
