@@ -764,3 +764,6 @@ body { font-size: 17px; }
 .d-pagar-btn { min-width: 210px; }
 .d-modal-medio { max-width: 560px; }
 .d-modal-medio .d-cobro-form { grid-template-columns: 1fr; }
+.d-conectar { margin-top: 12px; }
+.d-modal-medio .d-medio-n, .d-medio-n { white-space: normal; }
+.d-medio-def { white-space: nowrap; }

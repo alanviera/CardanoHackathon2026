@@ -51,6 +51,7 @@ type Demo = {
   pagaCon: PagaCon; // con qué paga quien alquila; la conversión se hace sola
   cobraEn: CobraEn; // en qué recibe el dueño
   cuenta: { ars: Cuenta | null; usd: Cuenta | null; cripto: string }; // a dónde le llega (datos de ejemplo)
+  conectado: Partial<Record<PagaCon, string>>; // medios de pago conectados por quien alquila (simulado)
 };
 type Cuenta = { clave: string; titular: string };
 // CBU/CVU: 22 dígitos. Alias: 6 a 20 caracteres, letras, números, puntos o guiones.
@@ -60,8 +61,8 @@ type PagaCon = "ars" | "usd" | "tarjeta" | "cripto";
 type CobraEn = "ars" | "usd" | "cripto";
 const COTIZ = 1450; // pesos por dólar, de ejemplo
 const PAGA: Record<PagaCon, { l: string; medio: string; monto: (usd: number) => string }> = {
-  ars: { l: "Pesos", medio: "Transferencia en pesos", monto: (u) => `ARS ${usd(u * COTIZ)}` },
-  usd: { l: "Dólares", medio: "Transferencia en dólares", monto: (u) => `USD ${usd(u)}` },
+  ars: { l: "Pesos", medio: "Transferencia en pesos al CVU del contrato", monto: (u) => `ARS ${usd(u * COTIZ)}` },
+  usd: { l: "Dólares", medio: "Transferencia en dólares al CVU del contrato", monto: (u) => `USD ${usd(u)}` },
   tarjeta: { l: "Tarjeta", medio: "Tarjeta de débito", monto: (u) => `ARS ${usd(u * COTIZ)}` },
   cripto: { l: "Billetera", medio: "Billetera de Cardano", monto: (u) => `${usd(u)} tUSD` },
 };
@@ -90,6 +91,7 @@ const START: Demo = {
   pagaCon: "ars",
   cobraEn: "ars",
   cuenta: { ars: { clave: "maqueta.cobro.pesos", titular: "Jorge (ejemplo)" }, usd: null, cripto: "addr_test1qz…9k2f" },
+  conectado: {},
 };
 const KEY = "garantia.demo.v1";
 function loadDemo(): Demo {
@@ -105,6 +107,7 @@ function loadDemo(): Demo {
     if (!["ars", "usd", "tarjeta", "cripto"].includes(d.pagaCon)) d.pagaCon = "ars";
     if (!["ars", "usd", "cripto"].includes(d.cobraEn)) d.cobraEn = "ars";
     if (!d.cuenta || typeof d.cuenta !== "object" || typeof d.cuenta.cripto !== "string") d.cuenta = START.cuenta;
+    if (!d.conectado || typeof d.conectado !== "object") d.conectado = {};
     d.closed = "";
     return d;
   } catch {
@@ -1109,6 +1112,41 @@ function DatosCobro({ demo, set }: { demo: Demo; set: (d: Partial<Demo>) => void
   );
 }
 
+// Conectar el medio elegido (simulado): cuenta bancaria vía proveedor, tarjeta o billetera.
+const CONECTAR: Record<PagaCon, { que: string; como: string; listo: string }> = {
+  ars: { que: "tu cuenta en pesos", como: "Te damos un CVU propio del contrato. Cuando transferís, el proveedor de pagos avisa solo qué mes se pagó y queda registrado en Cardano.", listo: "CVU del contrato 0000…4127" },
+  usd: { que: "tu cuenta en dólares", como: "Te damos un CVU en dólares propio del contrato. Cuando transferís, el proveedor de pagos avisa solo qué mes se pagó y queda registrado en Cardano.", listo: "CVU en dólares 0000…8830" },
+  tarjeta: { que: "tu tarjeta de débito", como: "La cargás en la página segura del proveedor de pagos, no acá. Cada mes se debita y queda registrado en Cardano.", listo: "Débito ··· 0000 (ejemplo)" },
+  cripto: { que: "tu billetera de Cardano", como: "Firmás cada pago desde tu billetera. No puede mover fondos sin tu firma.", listo: "Eternl · addr_test1…9k2f" },
+};
+function Conectar({ demo, set }: { demo: Demo; set: (d: Partial<Demo>) => void }) {
+  const m = demo.pagaCon;
+  const ok = demo.conectado[m];
+  const [pide, setPide] = useState(false);
+  return (
+    <div className="d-cobro-ver d-conectar">
+      <span>{ok ? <><span className="d-n">Conectado</span> <b>{ok}</b></> : <span className="d-n">Falta conectar {CONECTAR[m].que}.</span>}</span>
+      {ok ? (
+        <button className="d-link" onClick={() => set({ conectado: { ...demo.conectado, [m]: undefined } })}>Desconectar</button>
+      ) : (
+        <button className="d-btn d-bt d-chico" onClick={() => setPide(true)}>Conectar</button>
+      )}
+      {pide && (
+        <Confirmar
+          title={`¿Conectar ${CONECTAR[m].que}?`}
+          text={<>{CONECTAR[m].como} Maqueta: simulado, no se conecta nada real.</>}
+          ok="Sí, conectar"
+          onOk={() => {
+            set({ conectado: { ...demo.conectado, [m]: CONECTAR[m].listo }, ...(m === "cripto" && !demo.wallet ? { wallet: "Eternl" as const } : {}) });
+            setPide(false);
+          }}
+          onCancel={() => setPide(false)}
+        />
+      )}
+    </div>
+  );
+}
+
 function MedioPago({ demo, set, view, modal }: { demo: Demo; set: (d: Partial<Demo>) => void; view: ViewRole; modal?: boolean }) {
   const people = usePeople();
   const dueno = view === "propietario";
@@ -1148,6 +1186,7 @@ function MedioPago({ demo, set, view, modal }: { demo: Demo; set: (d: Partial<De
           <p className="d-n d-pagacon-nota">
             Cada mes pagás <b>{PAGA[demo.pagaCon].monto(RENT)}</b>. Cotización de ejemplo.
           </p>
+          <Conectar demo={demo} set={set} />
         </>
       )}
     </div>
