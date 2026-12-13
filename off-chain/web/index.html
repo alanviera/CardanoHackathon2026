@@ -281,8 +281,8 @@ input[type=range]{accent-color:var(--verde);width:100%;margin:0 0 18px}
 
 @media (max-width:900px){
   .cont{padding:0 20px}
-  .cab nav{gap:12px}
-  .cab nav .links{display:none}
+  .cab nav{gap:12px;flex-wrap:wrap;height:auto;padding:12px 0 8px;row-gap:6px}
+  .cab nav .links{order:3;width:100%;overflow-x:auto;gap:18px;font-size:14.5px;white-space:nowrap;padding-bottom:4px;scrollbar-width:none}
   .hero,.sim .caja,.prob .duo,.reglas .duo,.pagos,.dueno,.conf{grid-template-columns:1fr}
   .hero{gap:32px}
   .hero h1{font-size:40px}
@@ -308,8 +308,8 @@ input[type=range]{accent-color:var(--verde);width:100%;margin:0 0 18px}
   .lista .vuelve small{display:block;font-weight:500;opacity:.9}
   .cierre h2{font-size:30px}
   .idioma button{padding:7px 8px}
-  .cab nav .b-borde{display:none}
 }
+@media (max-width:420px){.cab nav .logo small{display:none}.cab nav .der{gap:8px}.idioma button{padding:6px 6px}}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 /* Así funciona: animación */
 .rueda .aros path{stroke-dasharray:420;stroke-dashoffset:420}
@@ -520,9 +520,9 @@ input[type=range]{accent-color:var(--verde);width:100%;margin:0 0 18px}
   <div class="cont conf">
     <div><h2 data-i18n="cardano.title"></h2><p class="lead" data-i18n="cardano.text"></p><p class="fechas" data-i18n="cardano.dates"></p><p class="hon" data-i18n="cardano.honest"></p></div>
     <div>
-      <div class="fila"><div><b data-i18n="cardano.r1.h"></b><span data-i18n="cardano.r1.p"></span></div><a href="#" data-i18n="cardano.see"></a></div>
+      <div class="fila"><div><b data-i18n="cardano.r1.h"></b><span data-i18n="cardano.r1.p"></span></div><a href="https://github.com/alanviera/CardanoHackathon2026#deployment-on-preprod" data-i18n="cardano.see"></a></div>
       <div class="fila"><div><b data-i18n="cardano.r2.h"></b><span data-i18n="cardano.r2.p"></span></div><a href="https://github.com/alanviera/CardanoHackathon2026">GitHub</a></div>
-      <div class="fila"><div><b data-i18n="cardano.r3.h"></b><span data-i18n="cardano.r3.p"></span></div><a href="#" data-i18n="cardano.example"></a></div>
+      <div class="fila"><div><b data-i18n="cardano.r3.h"></b><span data-i18n="cardano.r3.p"></span></div><a href="./app/#pagos" data-i18n="cardano.example"></a></div>
     </div>
   </div>
 </section>
@@ -862,7 +862,7 @@ function aplicar(){
 }
 const dig=s=>parseInt(String(s).replace(/\D/g,""))||0;
 alq.oninput=()=>{st.alq=dig(alq.value);calc()};
-alq.onblur=calc;
+alq.onblur=()=>{if(st.alq<200)st.alq=200;calc()};
 rango.oninput=()=>{st.alq=+rango.value;calc()};
 chD.onclick=e=>{const b=e.target.closest("[data-d]");if(b){st.d=+b.dataset.d;chips();calc()}};
 chP.onclick=e=>{const b=e.target.closest("[data-p]");if(b){st.p=b.dataset.p;chips();calc()}};
