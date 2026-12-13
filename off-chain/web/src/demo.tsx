@@ -341,10 +341,10 @@ function Simular({ demo, set, next }: { demo: Demo; set: (d: Partial<Demo>) => v
   const b = g - c;
   return (
     <div className="d-pad d-ancho">
-      <h1 className="d-h">¿Cuánto pagás de alquiler?</h1>
+      <h1 className="d-h">Detalles del contrato</h1>
       <div className="d-sim2">
         <div className="d-sim-in">
-          <label className="d-n" htmlFor="d-alq">Alquiler por mes</label>
+          <label className="d-n" htmlFor="d-alq">Valor del alquiler por mes</label>
           <div className="d-monto">
             <span>USD</span>
             <input
@@ -366,7 +366,7 @@ function Simular({ demo, set, next }: { demo: Demo; set: (d: Partial<Demo>) => v
             aria-label="Alquiler mensual en USD"
           />
           <p className="d-n">Escribí el monto o mové la barra. La garantía de ejemplo es de 3 meses de alquiler.</p>
-          <span className="d-n d-mt">Duración del contrato</span>
+          <span className="d-n d-mt">Duración</span>
           <div className="d-seg d-seg-plazo" aria-label="Duración del contrato">
             {[12, 24, 36].map((m) => (
               <button key={m} className={plazo === m ? "on" : ""} onClick={() => set({ plazo: m })}>{m} meses</button>
@@ -396,6 +396,13 @@ function Simular({ demo, set, next }: { demo: Demo; set: (d: Partial<Demo>) => v
               </span>
             )}
           </div>
+          <span className="d-n d-mt">Forma de pago de la mensualidad</span>
+          <div className="d-seg" aria-label="Forma de pago de la mensualidad">
+            {(Object.keys(PAGA) as PagaCon[]).map((x) => (
+              <button key={x} className={demo.pagaCon === x ? "on" : ""} aria-pressed={demo.pagaCon === x} onClick={() => set({ pagaCon: x })}>{PAGA[x].l}</button>
+            ))}
+          </div>
+          <p className="d-n">Se convierte sola: el dueño cobra en lo que elija. La podés cambiar después.</p>
         </div>
         <div className="d-sim-res">
           <Row k="Contrato" v={`${plazo} meses · hasta ${finDe(plazo)}`} />
