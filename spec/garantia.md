@@ -259,6 +259,49 @@ split (PAID), and fund → file claim → **challenge** → **expire** the dispu
    Each spend reads the Settings UTxO as a reference input and fails closed if it
    is absent — `Challenge` included (ADR 0006). See [Pause](#pause-safety-switch).
 
+## Trust assumptions & known limitations
+
+The depositor composes the **entire** datum at funding; the mint policy checks only
+the one-shot seed, a single state NFT, `state == Funded`, `principal_units > 0` and
+the exact principal locked. It does **not** validate the credentials, `oracle_keys`,
+`arbiter_key` or the deadline ordering. The trust anchor is the **off-chain terms
+acceptance**: both parties accept the canonical terms (whose hash is `terms_hash`)
+*before* relying on the agreement, exactly as they already must for `oracle_keys`
+and the party credentials. The dispute path extends this accepted set with
+`arbiter_key`, `challenge_period` and `resolution_deadline`, so a beneficiary must
+verify, before accepting, that:
+
+- `arbiter_key` is a genuinely independent third party (not the depositor or the
+  beneficiary) — otherwise a depositor who is their own arbiter could `ResolveDispute`
+  a challenged claim back to themselves;
+- `resolution_deadline` falls **after** the challenge window end
+  (`claim_deadline + challenge_period`) — otherwise a challenged claim can only ever
+  `ExpireDispute` into a depositor refund, never resolve for the beneficiary;
+- the `oracle_keys` are the three independent certifiers they expect.
+
+A diligent beneficiary rejecting bad terms is the same guarantee the protocol already
+relies on for the rest of the datum. A future hardening could add these as mint-time
+checks.
+
+Other known limitations (V1):
+
+- **ADA-principal floor.** An ADA principal must be ≥ ~5 ₳: the state output's
+  lovelace *is* the principal and must cover the min-UTxO of an NFT-bearing output
+  with the full inline datum (larger again in `CLAIM_PENDING`). The off-chain builder
+  rejects anything lower. Native-asset principals are unaffected and recommended.
+- **Pause vs. the resolution deadline.** `ResolveDispute` and `ExpireDispute` are
+  pause-gated but `resolution_deadline` is absolute, so a pause outlasting it leaves
+  only the (conservative) `ExpireDispute` refund once unpaused — consistent with
+  ADR 0004's refund-on-expiry stance.
+- **Explicit validity bounds.** On a public network, callers should pass explicit
+  transaction validity bounds; the convenience defaults assume sane, near-future
+  deadlines.
+- **Minimum share.** A `ResolveDispute`/`MutualSettle` ADA share below the ledger
+  min-UTxO is unbuildable; award native-asset splits or shares above the minimum.
+- **Staking credential.** A continuing output's stake credential is not pinned (only
+  its payment credential and datum are), so `Challenge`/`FileClaim` could re-point the
+  locked principal's staking; this moves no principal.
+
 ## Non-goals (V1)
 
 - A price oracle or fiat valuation; the principal is a fixed native amount (ADR 0005).

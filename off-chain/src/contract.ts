@@ -51,14 +51,18 @@ export const LANGUAGE_VERSION = "V3" as const;
 export const STATE_TOKEN_NAME = "garantia-state";
 
 /**
- * Minimum ADA principal (lovelace). When the principal IS ada, the funded
- * output carries the state NFT and its lovelace is the principal itself (the
- * validator enforces an exact amount). An output bearing a token needs the
- * ledger's min-ADA (~1.4 ₳), so a principal below that can never be funded.
- * Native-asset principals are unaffected: Mesh adds the min-ADA separately.
- * 2 ₳ is a safe margin over every current protocol-param min-UTxO value.
+ * Minimum ADA principal (lovelace). When the principal IS ada, the state output's
+ * lovelace must EXACTLY equal `principal_units` (the mint and every continuing
+ * output enforce it), so Mesh cannot top it up — the principal itself must cover
+ * the ledger min-UTxO of an output carrying the state NFT AND the 21-field inline
+ * `Datum` (two addresses, six key hashes, three 32-byte hashes, four ints). On
+ * preprod (`coinsPerUTxOByte = 4310`) that datum alone is ~450-500 bytes, so the
+ * real floor is ≈3.2 ₳ for FUNDED and ≈3.5 ₳ for the larger CLAIM_PENDING output
+ * (evidence/nonce/claim fields populated). A principal under the CLAIM_PENDING
+ * floor could fund yet never be claimed. 5 ₳ is a safe margin over both; prefer a
+ * native-asset principal (its min-ADA is added separately and is unaffected).
  */
-export const MIN_ADA_PRINCIPAL_LOVELACE = 2_000_000n;
+export const MIN_ADA_PRINCIPAL_LOVELACE = 5_000_000n;
 
 /**
  * Shape of the CIP-57 blueprint produced by the on-chain `aiken build`. Only
