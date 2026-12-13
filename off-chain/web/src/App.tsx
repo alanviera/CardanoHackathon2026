@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { hasBundledBlueprint } from "../../src/contract.js";
 import type { AgreementTerms } from "../../src/contract.js";
-import { CARDANO_NETWORK, HAS_BLOCKFROST_KEY, IS_PREPROD } from "./config.js";
+import { CARDANO_NETWORK, HAS_PROVIDER_KEY, IS_PREPROD, PROVIDER_LABEL } from "./config.js";
 import {
   buildTerms,
   makeContract,
@@ -228,10 +228,10 @@ function Wizard({
       {step >= 1 && (
         <div className="form">
           <label>
-            Principal (ADA)
+            Principal (ADA, mín. 2)
             <input
               type="number"
-              min={1}
+              min={2}
               value={draft.principalAda}
               disabled={!!terms}
               onChange={(e) => setDraft({ ...draft, principalAda: Number(e.target.value) })}
@@ -326,6 +326,21 @@ function Detail({
   const [showMore, setShowMore] = useState(false);
   const { terms } = agreement;
 
+  // Deriving the script address needs the bundled blueprint; if it is missing,
+  // makeContract throws. Compute it defensively so expanding the details can
+  // never white-screen the app — show a clear note instead.
+  const scriptAddr = useMemo(() => {
+    try {
+      return reconstructAgreement(
+        makeContract(connected?.api),
+        agreement.seedUtxo,
+        terms,
+      ).scriptAddress;
+    } catch {
+      return null;
+    }
+  }, [connected, agreement.seedUtxo, terms]);
+
   async function refresh() {
     setBusy(true);
     setStatus("Consultando la cadena…");
@@ -416,12 +431,7 @@ function Detail({
             <br />
             script address:{" "}
             <code>
-              {reconstructAgreement(
-                makeContract(connected?.api),
-                agreement.seedUtxo,
-                terms,
-              ).scriptAddress.slice(0, 32)}
-              …
+              {scriptAddr ? `${scriptAddr.slice(0, 32)}…` : "no disponible (falta blueprint)"}
             </code>
           </p>
           <p className="muted small">
@@ -457,7 +467,7 @@ export default function App() {
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
-  const canSignReal = SHOW_CHAIN && BLUEPRINT_OK && HAS_BLOCKFROST_KEY && !!connected;
+  const canSignReal = SHOW_CHAIN && BLUEPRINT_OK && HAS_PROVIDER_KEY && !!connected;
 
   useEffect(() => setAgreements(loadAgreements()), []);
   const settings = useMemo(() => settingsStatus(), []);
@@ -521,11 +531,12 @@ export default function App() {
           frontend.
         </div>
       )}
-      {!HAS_BLOCKFROST_KEY && (
+      {!HAS_PROVIDER_KEY && (
         <div className="banner banner-warn">
-          Falta <code>BLOCKFROST_PROJECT_ID</code>. Copiá <code>.env.example</code> a{" "}
-          <code>.env.local</code> en la raíz del repo y pegá tu project id de preprod. Sin él no
-          se puede consultar la cadena ni financiar.
+          Falta la clave del proveedor <strong>{PROVIDER_LABEL}</strong>. Copiá{" "}
+          <code>.env.example</code> a <code>.env.local</code> en la raíz del repo y completá la
+          clave (por defecto <code>DEMETER_API_KEY</code>). Sin ella no se puede consultar la
+          cadena ni financiar.
         </div>
       )}
       {!settings.deployed && (

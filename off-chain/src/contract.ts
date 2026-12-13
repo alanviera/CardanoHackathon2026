@@ -51,6 +51,16 @@ export const LANGUAGE_VERSION = "V3" as const;
 export const STATE_TOKEN_NAME = "garantia-state";
 
 /**
+ * Minimum ADA principal (lovelace). When the principal IS ada, the funded
+ * output carries the state NFT and its lovelace is the principal itself (the
+ * validator enforces an exact amount). An output bearing a token needs the
+ * ledger's min-ADA (~1.4 ₳), so a principal below that can never be funded.
+ * Native-asset principals are unaffected: Mesh adds the min-ADA separately.
+ * 2 ₳ is a safe margin over every current protocol-param min-UTxO value.
+ */
+export const MIN_ADA_PRINCIPAL_LOVELACE = 2_000_000n;
+
+/**
  * Shape of the CIP-57 blueprint produced by the on-chain `aiken build`. Only
  * the fields this library reads are named; the index signatures tolerate the
  * many other fields a real plutus.json carries (preamble, redeemer, datum, …).
@@ -409,10 +419,18 @@ export class GarantiaContract {
     // The value locked at the script address: the exact principal plus the
     // state NFT. For ADA the principal IS the lovelace; for a native asset the
     // output also carries the token (Mesh adds the min-ada lovelace on top).
-    const lockedValue =
-      terms.asset.policyId === "" && terms.asset.assetName === ""
-        ? { lovelace: terms.principalUnits, [scripts.stateNftUnit]: 1n }
-        : {
+    const isAda = terms.asset.policyId === "" && terms.asset.assetName === "";
+    if (isAda && terms.principalUnits < MIN_ADA_PRINCIPAL_LOVELACE) {
+      throw new Error(
+        `Un principal en ADA debe ser ≥ ${MIN_ADA_PRINCIPAL_LOVELACE / 1_000_000n} ₳: ` +
+          "el UTxO de estado lleva el NFT y su lovelace ES el principal, así que por " +
+          "debajo del mínimo del ledger (min-ADA) la financiación se rechaza. Usá ≥ 2 ₳ " +
+          "o un token de prueba como principal.",
+      );
+    }
+    const lockedValue = isAda
+      ? { lovelace: terms.principalUnits, [scripts.stateNftUnit]: 1n }
+      : {
             [terms.asset.policyId + terms.asset.assetName]: terms.principalUnits,
             [scripts.stateNftUnit]: 1n,
           };
