@@ -35,7 +35,15 @@ export default defineConfig(({ mode }) => {
       __KOIOS_TOKEN__: JSON.stringify(pick("KOIOS_TOKEN")),
       __CARDANO_NETWORK__: JSON.stringify(pick("CARDANO_NETWORK", "preprod")),
     },
-    build: { outDir: "dist", emptyOutDir: true, target: "es2022" },
+    build: {
+      outDir: "dist",
+      emptyOutDir: true,
+      target: "es2022",
+      // Two pages: the landing at / and the app at /app/.
+      rollupOptions: {
+        input: { landing: resolve(here, "index.html"), app: resolve(here, "app/index.html") },
+      },
+    },
     server: { port: 5173 },
     preview: { port: 4173 },
   };

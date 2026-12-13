@@ -2274,7 +2274,7 @@ function GuidedDemoInner({
     <BackCtx.Provider value={onboarding && stepIdx > 0 ? prev : null}>
       <div className="d-frame" key={screen}>
         <div className="d-barra">
-          <b><Key size={20} /> Garantía <small>en Cardano</small></b>
+          <a className="d-home" href="/" title="Inicio"><b><Key size={20} /> Garantía <small>en Cardano</small></b></a>
           {demo.funded && (onboarding ? startRole : view) === "inquilino" && (
             <span className="d-ahorro" title="Lo que tenés guardado y vuelve a vos al terminar el contrato">
               Mi ahorro · <b>USD 2.025</b>

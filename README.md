@@ -53,11 +53,13 @@ claim with a single signature instead of 2-of-3 is refused).
 just frontend          # = just -f off-chain/Justfile frontend  → Vite dev server on http://localhost:5173
 ```
 
-- **`http://localhost:5173`** opens the **guided demo**: an accessible, three-language
+- **`http://localhost:5173/`** opens the **landing page** (ES/EN/PT): what the
+  product is, where your deposit goes, and a simulator. Its buttons open the app.
+- **`http://localhost:5173/app/`** opens the **guided demo**: an accessible, three-language
   (ES/EN/PT) product walkthrough with **sample data**. It is a **mockup** — fiat
   payments, identity and non-payment checks are **simulated and labelled**
   ("datos de ejemplo" / "simulado"). It needs **no provider key**.
-- **`http://localhost:5173/?cadena`** opens the **real on-chain path**: connect a
+- **`http://localhost:5173/app/?cadena`** opens the **real on-chain path**: connect a
   CIP-30 wallet (Eternl, Lace, …) on **preprod**, set the terms, and **fund a real
   agreement** via MeshJS. The app signs with *your* wallet; it holds no key.
 

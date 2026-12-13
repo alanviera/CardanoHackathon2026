@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Garantía · en Cardano — demo (preprod)</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="theme-color" content="#B4472A" />
+    <style>
+      .carga { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: #F7F1E8; color: #6E2714; font: 500 15px/1.4 Figtree, system-ui, sans-serif; }
+      .carga svg { width: 72px; height: 72px; }
+      .carga .giro { transform-origin: 11px 16px; animation: cargaGiro 1.1s cubic-bezier(.5,.1,.5,.9) infinite; }
+      @keyframes cargaGiro { to { transform: rotate(-360deg); } }
+      @media (prefers-reduced-motion: reduce) { .carga .giro { animation: cargaLatido 1.6s ease-in-out infinite; } }
+      @keyframes cargaLatido { 50% { opacity: .45; } }
+    </style>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  </head>
+  <body>
+    <div id="root">
+      <div class="carga" role="status" aria-live="polite">
+        <svg viewBox="0 0 32 32" aria-hidden="true">
+          <rect width="32" height="32" rx="8" fill="#B4472A" />
+          <g fill="none" stroke="#F4D9B8" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+            <g class="giro"><path d="M17.5 16A6.5 6.5 0 1 1 15.2 11" /><polyline points="14.3,7.1 15.2,11 11.2,10.8" /></g>
+            <path d="M17.5 16H29M25 16v4M28.5 16v3" />
+          </g>
+        </svg>
+        <span id="carga-txt">Cargando…</span>
+      </div>
+    </div>
+    <script>
+      (function () {
+        var l = (localStorage.getItem("garantia.lang") || navigator.language || "es").slice(0, 2);
+        var t = { en: "Loading…", pt: "Carregando…" }[l];
+        if (t) document.getElementById("carga-txt").textContent = t;
+      })();
+    </script>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
