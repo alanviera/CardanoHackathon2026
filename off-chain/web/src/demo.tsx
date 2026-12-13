@@ -61,8 +61,8 @@ type PagaCon = "ars" | "usd" | "tarjeta" | "cripto";
 type CobraEn = "ars" | "usd" | "cripto";
 const COTIZ = 1450; // pesos por dólar, de ejemplo
 const PAGA: Record<PagaCon, { l: string; medio: string; monto: (usd: number) => string }> = {
-  ars: { l: "Pesos", medio: "Transferencia en pesos al CVU del contrato", monto: (u) => `ARS ${usd(u * COTIZ)}` },
-  usd: { l: "Dólares", medio: "Transferencia en dólares al CVU del contrato", monto: (u) => `USD ${usd(u)}` },
+  ars: { l: "Pesos", medio: "Transferencia en pesos", monto: (u) => `ARS ${usd(u * COTIZ)}` },
+  usd: { l: "Dólares", medio: "Transferencia en dólares", monto: (u) => `USD ${usd(u)}` },
   tarjeta: { l: "Tarjeta", medio: "Tarjeta de débito", monto: (u) => `ARS ${usd(u * COTIZ)}` },
   cripto: { l: "Billetera", medio: "Billetera de Cardano", monto: (u) => `${usd(u)} tUSD` },
 };
