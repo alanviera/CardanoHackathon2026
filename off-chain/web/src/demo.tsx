@@ -20,7 +20,7 @@ const usd = (n: number) => nf.format(Math.round(n));
 
 const PHOTO = {
   lucia: "https://images.unsplash.com/photo-1758273705867-c7d3d0eac839?w=400&q=70&fit=crop",
-  jorge: "https://images.unsplash.com/photo-1757690927997-b9872fb49cbf?w=400&q=70&fit=crop",
+  jorge: "https://images.unsplash.com/photo-1720805752653-10ddccea4c94?w=400&q=70&fit=crop",
   inmo: "https://images.unsplash.com/photo-1770199105692-9e52ff137cad?w=400&q=70&fit=crop",
 };
 
@@ -197,7 +197,7 @@ const ROLES = [
   {
     id: "propietario",
     label: "Propietario/a",
-    photo: "https://images.unsplash.com/photo-1757690927997-b9872fb49cbf?w=420&h=540&q=70&fit=crop",
+    photo: "https://images.unsplash.com/photo-1720805752653-10ddccea4c94?w=420&h=540&q=70&fit=crop",
     back: "Ves cada pago. Si faltan dos meses seguidos, la garantía se libera a tu favor.",
   },
   {
