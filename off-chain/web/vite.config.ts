@@ -46,7 +46,13 @@ export default defineConfig(({ mode }) => {
         input: { landing: resolve(here, "index.html"), app: resolve(here, "app/index.html") },
       },
     },
-    server: { port: 5173 },
+    server: {
+      port: 5173,
+      // Allow the Tailscale MagicDNS host when the dev server is exposed via
+      // `tailscale serve` for a shared demo. HMR off so the WS isn't proxied.
+      allowedHosts: [".ts.net"],
+      hmr: false,
+    },
     preview: { port: 4173 },
   };
 });
