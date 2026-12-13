@@ -1,15 +1,879 @@
 <!DOCTYPE html>
 <html lang="es-AR">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Garantía · en Cardano — demo (preprod)</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
-  </head>
-  <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
-  </body>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Garantía en Cardano · una garantía de alquiler que se puede recuperar</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<script>if(/^\?cadena\b/.test(location.search))location.replace("/app/"+location.search+location.hash);else if(/\/app$/.test(location.pathname))location.replace(location.pathname+"/"+location.search+location.hash)</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{
+  --verde:#B4472A; --verde-o:#6E2714; --verde-c:#F7E3D9; --lima:#F4D9B8; --crema:#F7F1E8;
+  --tinta:#111412; --t2:#4F5652; --t3:#6E7571; --linea:#E3E6E3;
+  --gris:#F3F4F2; --coral:#A86A00; --coral-c:#FBEFD5;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;font:17px/1.5 "Figtree",system-ui,"Segoe UI",sans-serif;color:var(--tinta);background:#fff;overflow-x:hidden}
+a{color:inherit}
+img{display:block;max-width:100%}
+.cont{max-width:1180px;margin:0 auto;padding:0 32px}
+.btn{display:inline-flex;align-items:center;justify-content:center;font:700 17px "Figtree",system-ui,"Segoe UI",sans-serif;border-radius:12px;padding:15px 26px;border:0;cursor:pointer;text-decoration:none;white-space:nowrap}
+.b-negro{background:var(--tinta);color:#fff}
+.b-verde{background:var(--verde);color:#fff}
+.b-borde{background:#fff;color:var(--tinta);box-shadow:inset 0 0 0 1.5px #C8CDC9}
+.b-chico{padding:10px 18px;font-size:16.5px}
+:focus-visible{outline:3px solid var(--verde);outline-offset:3px}
+h2{font-size:44px;line-height:1.05;letter-spacing:-.03em;margin:0 0 16px;font-weight:800}
+.lead{font-size:19px;color:var(--t2);margin:0;max-width:640px}
+
+/* cabecera */
+.cab{background:var(--crema)}
+.cab nav{display:flex;align-items:center;gap:28px;height:76px}
+.logo{font-weight:800;font-size:24px;letter-spacing:-.03em;text-decoration:none;display:flex;align-items:center;gap:8px}
+.iso{width:34px;height:34px;flex:none;color:var(--verde);margin-right:2px}
+.logo small{font-weight:500;font-size:15px;opacity:.75;letter-spacing:0}
+.cab nav .links{display:flex;gap:24px;font-weight:600;font-size:16.5px}
+.cab nav .links a{text-decoration:none}
+.cab nav .der{margin-left:auto;display:flex;gap:12px;align-items:center}
+.idioma{display:flex;background:#fff;border-radius:12px;box-shadow:inset 0 0 0 1.5px #D9D2C7;padding:3px}
+.idioma button{font:700 13px "Figtree",system-ui,"Segoe UI",sans-serif;border:0;background:transparent;color:var(--t2);padding:7px 10px;border-radius:9px;cursor:pointer}
+.idioma button[aria-pressed=true]{background:var(--tinta);color:#fff}
+
+/* hero */
+.hero{display:grid;grid-template-columns:1.05fr .95fr;gap:56px;align-items:center;padding:32px 0 72px}
+.hero h1{font-size:60px;line-height:1.03;letter-spacing:-.035em;font-weight:800;margin:0 0 22px}
+.hero h1 span,.acento span{color:var(--verde)}
+.hero p{font-size:20px;color:var(--t2);margin:0 0 30px;max-width:540px}
+.hero .beneficios .ben{display:block;margin-bottom:8px}.hero .beneficios b{color:var(--tinta)}
+.hero .acc{display:flex;gap:8px;flex-wrap:wrap}
+.hero .acc .btn{padding:10px 16px;font-size:15.5px;border-radius:10px}
+.hero .foto{position:relative;height:540px}
+.hero .foto img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:28px}
+.flota{position:absolute;left:-44px;bottom:40px;width:330px;background:#fff;border-radius:22px;padding:18px 20px;box-shadow:0 18px 40px -18px rgba(0,0,0,.45)}
+.flota .et{font-size:16px;color:var(--tinta);font-weight:600}
+.flota .m{font-size:30px;font-weight:800;letter-spacing:-.03em;line-height:1.1;white-space:nowrap}
+.flota .v{font-size:17px;margin-top:4px;color:var(--tinta);line-height:1.35}
+.flota .parte+.v{font-size:15px;color:var(--t2);white-space:nowrap}
+.flota .vuelve{font-size:22px;font-weight:800;color:var(--verde);margin:6px 0 2px;letter-spacing:-.01em}
+.parte{display:flex;height:8px;border-radius:9px;overflow:hidden;margin-top:12px;gap:2px}
+.parte i{display:block;height:100%}
+.parte .pc{background:var(--coral)} .parte .pb{background:var(--verde)}
+
+/* problema */
+.prob{padding:88px 0 40px}
+.prob .duo{display:grid;grid-template-columns:1fr 1.7fr;gap:18px;margin-top:36px;align-items:stretch}
+.prob .duo>div{border-radius:24px;padding:28px}
+.prob .d1{background:var(--gris);align-self:end} .prob .d2{background:var(--verde);color:#fff;padding:36px!important;box-shadow:0 24px 40px -28px rgba(110,39,20,.6)}
+.prob .num{display:block;font-weight:900;letter-spacing:-.04em;line-height:1;margin:18px 0 2px;font-variant-numeric:tabular-nums}
+.prob .d1 .num{font-size:40px;color:#8A857D}.prob .d2 .num{font-size:64px;color:#fff}
+.prob .lbl{display:block;font-size:19px;font-weight:700;margin:6px 0 14px}.prob .d1 .lbl{color:#4F5652}.prob .d2 .lbl{color:#fff;opacity:1}
+.prob .d2 h3{font-size:26px}.prob .duo .d2 p{color:#FBE9E1;font-size:17px}
+.prob h3{margin:0 0 6px;font-size:21px}
+.prob .duo p{margin:0;color:var(--t2)}
+.prob .dep{font-size:16.5px;color:var(--t2);margin:18px 0 0}
+
+/* simulador */
+.sim{padding:72px 0}
+.sim .caja{display:grid;grid-template-columns:.85fr 1.15fr;gap:56px;align-items:start}
+.calc{border:1.5px solid var(--linea);border-radius:28px;padding:30px}
+.calc label,.calc .lab{display:block;font-weight:700;font-size:16.5px}
+.mon{display:flex;align-items:baseline;gap:8px;border-bottom:2px solid var(--tinta);padding:4px 0;margin:6px 0 12px}
+.mon span{font-size:20px;font-weight:700;color:var(--t2)}
+.mon input{border:0;outline:none;font:800 40px "Figtree",system-ui,"Segoe UI",sans-serif;width:100%;min-width:0;letter-spacing:-.02em;color:var(--tinta);background:transparent}
+.mon.chica input{font-size:24px}
+input[type=range]{accent-color:var(--verde);width:100%;margin:0 0 18px}
+.calc .chips{margin-bottom:6px}
+.calc .ayuda+.lab,.calc .chips+.lab{margin-top:22px}
+.res.res2{padding-top:0;margin-top:22px;border-top:0}
+.res2 .grupo{border-top:1px solid var(--linea);padding:18px 0 6px}
+.res2 .gh{display:block;font-size:13px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--t3);margin-bottom:10px}
+.res2 .hero-r{display:flex;justify-content:space-between;align-items:baseline;gap:16px;flex-wrap:wrap}
+.res2 .hero-r span{font-size:18px;font-weight:700;color:var(--tinta)}
+.res2 .hero-r b{font-size:40px;letter-spacing:-.03em;color:var(--verde-o);line-height:1.1}
+.res2 .parte{margin:12px 0 8px}
+.res2 .lim2{font-size:15px;color:var(--t2);margin:6px 0 0}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 18px}
+.chips button{font:600 15px "Figtree",system-ui,"Segoe UI",sans-serif;border:1.5px solid var(--linea);background:#fff;border-radius:12px;padding:9px 14px;cursor:pointer;color:var(--tinta)}
+.chips button[aria-pressed=true]{border-color:var(--tinta);background:var(--tinta);color:#fff}
+.dos{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.ayuda{font-size:15px;color:var(--t3);margin:-4px 0 18px}
+.res{border-top:1px solid var(--linea);margin-top:6px;padding-top:18px}
+.res .fila{display:flex;justify-content:space-between;align-items:baseline;gap:16px;padding:7px 0}
+.res .fila span{color:var(--t2);font-size:16.5px}
+.res .fila b{font-size:18px;white-space:nowrap}
+.res .fila.gr b{font-size:30px;letter-spacing:-.02em;color:var(--verde-o)}
+.res .fila.co b{color:var(--coral)}
+.res .lim{font-size:15px;color:var(--t3);text-align:right;margin:-4px 0 6px}
+.res .ahorro{background:var(--verde-c);border-radius:16px;padding:14px 16px;margin-top:12px;display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}
+.res .ahorro b{font-size:24px;color:var(--verde-o)}
+.res .ahorro span{font-size:16px;color:var(--t2)}
+.sup{font-size:14px;color:var(--t3);margin:14px 0 0}
+
+/* círculo */
+.sec{padding:96px 0}
+.flujo .lead{max-width:720px}
+.sk-par{display:grid;grid-template-columns:1fr 1fr;gap:40px;margin-top:28px}
+.sk-uno{margin:0;border:1px solid var(--linea);border-radius:20px;padding:22px 22px 12px;background:#fff}
+.sk-uno figcaption{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:4px 12px;font-weight:700;color:var(--t2);font-size:16px}
+.sk-uno figcaption small{flex-basis:100%;font-weight:400;font-size:15px;color:var(--t2)}
+.sk-big{font-size:28px;letter-spacing:-.02em;font-weight:800}
+.sk-big-t{color:#B3261E} .sk-big-o{color:#2F6B47}
+.sk-big{display:inline-flex;align-items:center;gap:10px}
+.sk-big .ic{width:28px;height:28px;flex:none}
+.sk-uno1{margin-top:28px;padding:26px 28px 14px}
+.sk-uno1.sk-espera .banda,.sk-uno1.sk-espera .a-n,.sk-uno1.sk-espera g[data-k]:not([data-k=mid]){opacity:0}
+.sk-uno1.sk-anim .banda{transform-box:view-box;animation:skCrece .9s cubic-bezier(.2,.7,.2,1) both}
+.sk-uno1.sk-anim .a-n{animation:skAparece .35s .8s both}
+.sk-uno1.sk-anim g[data-k]:not([data-k=mid]){animation:skAparece .45s 1s both}
+@keyframes skCrece{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@keyframes skAparece{from{opacity:0}to{opacity:1}}
+.sk-lados{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+.sk-lados .lado{display:flex;flex-direction:column;gap:4px;font-weight:700;color:var(--t2);font-size:16px}
+.sk-lados .lado.o{align-items:flex-end;text-align:right}
+@media (max-width:640px){.sk-lados{grid-template-columns:1fr}.sk-lados .lado.o{align-items:flex-start;text-align:left}}
+.sk-uno svg{width:100%;height:auto;display:block;margin-top:8px;overflow:visible}
+.sk-uno text{font-family:inherit;fill:var(--tinta)}
+.sk-uno .nom{font-weight:800;font-size:20px}.sk-uno .mon{font-weight:700;font-size:20px}.sk-uno .sub{font-size:16px;fill:var(--t2)}
+.sk-uno [data-k]{cursor:pointer}
+.sk-uno .banda{transition:fill-opacity .15s}
+.sk-uno [data-k]:focus{outline:none}.sk-uno [data-k]:focus-visible{outline:3px solid var(--lima)}
+.sk-det{margin-top:24px;border-top:1px solid var(--linea);padding-top:20px}
+.sk-det[hidden]{display:none}
+.sk-det .sk-cab{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.sk-det h3{margin:0;font-size:22px;letter-spacing:-.01em}
+.sk-det .m{font-weight:800;font-size:22px}
+.sk-det p{margin:8px 0 0;max-width:760px;color:var(--t2);font-size:16px}
+.sk-det .pista{color:var(--t3);font-size:14px}
+.sk-bars{list-style:none;margin:16px 0 0;padding:0;max-width:760px}
+.sk-bars li{display:grid;grid-template-columns:150px 1fr 70px;align-items:center;gap:14px;padding:6px 0}
+.sk-bars li b{font-weight:700}.sk-bars li .v{text-align:right;font-weight:700}
+.sk-bars .barra{height:14px;border-radius:0 4px 4px 0;background:#A86A00;min-width:3px}
+.sk-bars .d{grid-column:1/-1;color:var(--t2);font-size:14px;margin:-2px 0 4px}
+.flujo .nota{color:var(--t3);font-size:14px;margin:14px 0 0}
+.flujo details{margin-top:10px;font-size:15px}.flujo summary{cursor:pointer;font-weight:700;color:var(--verde)}
+.flujo table{border-collapse:collapse;margin-top:8px}.flujo td,.flujo th{text-align:left;padding:6px 14px 6px 0;border-bottom:1px solid var(--linea)}.flujo td:last-child,.flujo th:last-child{text-align:right}
+@media (max-width:860px){.sk-par{grid-template-columns:1fr}.sk-bars li{grid-template-columns:110px 1fr 56px}}
+#duenos{padding-bottom:96px}.faq{padding-top:96px;padding-bottom:96px}
+.hoja .tres{display:grid;grid-template-columns:1fr 1.25fr;gap:18px;margin-top:32px}
+.hoja .col{border-radius:24px;padding:26px 26px 18px}
+.hoja .c1{background:var(--verde);color:#fff}.hoja .c2{background:var(--coral-c)}.hoja .c3{background:var(--gris)}
+.hoja .et{display:inline-block;font-weight:800;font-size:15px;border-radius:99px;padding:4px 12px;margin-bottom:12px}
+.hoja .c1 .et{background:#fff;color:var(--verde-o)}.hoja .c2 .et{background:#fff;color:var(--coral)}.hoja .c3 .et{background:#fff;color:var(--t2)}
+.hoja ul{margin:0;padding-left:18px}.hoja li{margin-bottom:9px;font-size:15.5px;line-height:1.4}
+.hoja .c2 li{color:var(--t2)}.hoja .c2 ul{columns:2;column-gap:28px}.hoja .c2 li{break-inside:avoid}
+@media (max-width:900px){.hoja .c2 ul{columns:1}}
+@media (max-width:900px){.hoja .tres{grid-template-columns:1fr}}
+.rueda{position:relative;max-width:1000px;margin:36px auto 0;aspect-ratio:1000/820}
+.rueda svg.aros{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.nodo{position:absolute;width:15%;aspect-ratio:1;transform:translate(-50%,-50%)}
+.nodo img{width:100%;height:100%;object-fit:cover;border-radius:50%;box-shadow:0 0 0 6px #fff,0 0 0 8px var(--verde-c)}
+.nodo .num{position:absolute;left:-4px;top:-4px;width:38px;height:38px;border-radius:50%;background:var(--verde);color:#fff;display:grid;place-items:center;font-weight:800;font-size:17px;box-shadow:0 0 0 4px #fff}
+.n1{left:50%;top:26.83%}.n2{left:69.9%;top:68.9%}.n3{left:30.1%;top:68.9%}
+.txp{position:absolute}
+.txp .et{font-size:15px;font-weight:700;color:var(--verde);text-transform:uppercase;letter-spacing:.06em}
+.txp h3{font-size:21px;line-height:1.2;margin:2px 0 4px;letter-spacing:-.01em}
+.txp p{margin:0;color:var(--t2);font-size:16.5px;line-height:1.4}
+.t1{left:50%;top:0;width:48%;transform:translateX(-50%);text-align:center}
+.t2{left:79%;top:68.9%;width:21%;transform:translateY(-50%)}
+.t3{left:0;top:68.9%;width:21%;transform:translateY(-50%);text-align:right}
+.centro{position:absolute;left:50%;top:54.9%;transform:translate(-50%,-50%);text-align:center;width:24%}
+.centro .iso{width:56px;height:56px;margin:0 auto 6px;display:block}
+.centro b{display:block;font-size:34px;letter-spacing:-.03em;line-height:1.05;white-space:nowrap}
+.centro span{font-size:16px;color:var(--t2)}
+.vuelta{position:absolute;left:30.1%;top:40.85%;transform:translate(-50%,-50%);background:var(--verde);color:#fff;font-weight:700;font-size:16px;border-radius:12px;padding:10px 16px;white-space:nowrap;display:flex;align-items:center;gap:8px}
+.vuelta svg{width:20px;height:20px;color:var(--lima)}
+.lista{display:none}
+
+/* reglas */
+.reglas .ejemplo{margin:34px 0 18px;max-width:760px}
+.tira{display:flex;gap:8px}.tira i{flex:1;height:64px;border-radius:12px;background:var(--gris);color:#8A857D;font-style:normal;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+.tira i b{font-size:17px;font-weight:700}.tira i small{font-size:13px;font-weight:600}
+.tira i.x{background:#9E2B1E;color:#fff}
+.reglas .sale{font-size:28px;font-weight:800;letter-spacing:-.02em;margin:16px 0 0;color:var(--tinta)}
+.reglas .nocobra{display:flex;gap:28px;flex-wrap:wrap;margin:0 0 22px}.reglas .nocobra p{margin:0;font-size:17px;color:var(--t2)}
+.reglas .nocobra p::before{content:"✕";color:#9E2B1E;font-weight:800;margin-right:8px}
+.reglas .tope{max-width:760px}
+.pagos .nota{margin-top:18px;font-size:16.5px}
+.fechas{font-size:18px;font-weight:600;color:var(--tinta);border-left:4px solid var(--verde);padding:2px 0 2px 16px;margin:18px 0}
+.modos{display:grid;grid-template-columns:1fr;gap:14px;margin-top:22px}
+.modos>div{border-radius:18px;padding:18px 20px}.modos h3{margin:0 0 6px;font-size:18px}.modos p{margin:0;font-size:16px;line-height:1.45}
+.modos .mo1{background:var(--verde);color:#fff}.modos .mo1 p{color:#fff}
+@media (max-width:820px){.modos{grid-template-columns:1fr}}.pagos .nota.chica{margin-top:8px;font-size:14px}
+.reglas .pagaste{background:var(--verde-c);color:var(--verde-o);font-weight:700;font-size:18px;border-radius:16px;padding:16px 20px;margin:0 0 14px;max-width:760px}
+.reglas .duo>div{border-radius:24px;padding:28px}
+.reglas .ok{background:var(--verde-c)} .reglas .no{background:var(--coral-c)}
+.reglas .duo b{display:block;font-size:34px;letter-spacing:-.03em;margin:6px 0 2px}
+.reglas .ok b{color:var(--verde-o)} .reglas .no b{color:var(--coral)}
+.reglas h3{margin:0;font-size:19px}
+.reglas .duo p{margin:0;color:var(--t2)}
+.reglas ul{margin:0;padding:0 0 0 20px;columns:2;column-gap:40px;color:var(--t2)}
+.reglas li{margin:0 0 10px;break-inside:avoid}
+.tope{margin-top:20px;border-left:0;background:var(--gris);border-radius:16px;padding:16px 20px;font-size:16.5px;color:var(--t2)}
+.tope b{color:var(--tinta)}
+
+/* pagos */
+.pagos{display:grid;grid-template-columns:1.1fr .9fr;gap:56px;align-items:start}
+.ruta{display:grid;grid-template-columns:1fr auto 1fr auto 1fr;gap:10px;align-items:stretch;margin:30px 0 18px}
+.ruta>div{border:1.5px solid var(--linea);border-radius:18px;padding:16px}
+.ruta h3{font-size:17px;margin:0 0 4px}
+.ruta p{margin:0;font-size:16px;color:var(--t2)}
+.ruta .fl{align-self:center;color:var(--verde);font-weight:800;font-size:22px}
+.ruta .cd{background:var(--crema);border-color:var(--crema)}
+.nota{font-size:16.5px;color:var(--t2);margin:0}
+.nota.chica{font-size:15px;color:var(--t3);margin-top:8px}
+.meses{border:1.5px solid var(--linea);border-radius:24px;padding:24px}
+.meses h3{margin:0 0 4px;font-size:18px}
+.meses .sub{font-size:15px;color:var(--t3);margin:0 0 10px}
+.mes{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:13px 0;border-top:1px solid var(--linea)}
+.mes span:first-child{font-weight:600}
+.est{font-size:15px;font-weight:700;border-radius:9px;padding:4px 10px;white-space:nowrap}
+.est.e1{background:var(--verde);color:#fff}
+.est.e2{background:var(--verde-c);color:var(--verde-o)}
+.est.e3{background:var(--gris);color:var(--t2)}
+
+/* actores */
+.dueno{background:var(--tinta);color:#fff;border-radius:32px;display:grid;grid-template-columns:1fr 1fr;overflow:hidden}
+.dueno img{height:100%;min-height:460px;width:100%;object-fit:cover}
+.dueno .tx{padding:56px}
+.dueno h2{font-size:40px}
+.dueno p{color:#C8CDC9;font-size:18px}
+.dueno ul{list-style:none;padding:0;margin:22px 0 18px}
+.dueno li{padding:12px 0;border-top:1px solid #2E3330;font-weight:600}
+.dueno .lim{font-size:16px;color:#C8CDC9;margin:0 0 26px}
+.inmo{margin-top:20px;background:var(--crema);border-radius:24px;padding:32px 36px;display:flex;justify-content:space-between;align-items:center;gap:24px;flex-wrap:wrap}
+.inmo h3{margin:0 0 4px;font-size:24px;letter-spacing:-.02em}
+.inmo p{margin:0;color:var(--t2);max-width:640px}
+
+/* cardano */
+.conf{display:grid;grid-template-columns:1fr 1.2fr;gap:56px}
+.conf .fila{display:flex;justify-content:space-between;gap:16px;padding:20px 0;border-top:1px solid var(--linea)}
+.conf .fila:last-child{border-bottom:1px solid var(--linea)}
+.conf .fila b{display:block;font-size:19px}
+.conf .fila span{color:var(--t2);font-size:16.5px}
+.conf .fila a{font-weight:700;color:var(--verde);white-space:nowrap}
+.conf .hon{font-size:16.5px;color:var(--t2);margin:18px 0 0}
+
+.faq details{border-top:1px solid var(--linea);padding:20px 0}
+.faq details:last-of-type{border-bottom:1px solid var(--linea)}
+.faq summary{font-weight:700;font-size:19px;cursor:pointer;list-style:none;display:flex;justify-content:space-between;gap:16px}
+.faq summary::-webkit-details-marker{display:none}
+.faq summary::after{content:"+";font-size:26px;line-height:1;color:var(--verde)}
+.faq details[open] summary::after{content:"–"}
+.faq p{color:var(--t2);margin:10px 0 0;max-width:760px}
+.faq .tec{display:block;margin-top:12px;padding:12px 14px;background:var(--gris);border-radius:10px;font-size:15px}.faq .tec b{color:var(--tinta)}
+
+.aviso{margin-top:72px;border:1.5px solid var(--coral);border-radius:24px;padding:28px 32px}
+.aviso h3{margin:0 0 10px;font-size:19px;color:var(--coral)}
+.aviso ul{margin:0;padding-left:20px;color:var(--t2);font-size:16.5px}
+.aviso li{margin:4px 0}
+
+.cierre{background:var(--verde);border-radius:32px;padding:56px;display:flex;justify-content:space-between;align-items:center;gap:24px;flex-wrap:wrap}
+.cierre h2{margin:0;font-size:40px;color:#fff}
+.pie{background:var(--tinta);color:#9BA29E;font-size:16px;padding:48px 0;margin-top:96px}
+.pie .iso{color:var(--lima)}
+.pie .logo{color:#fff;margin-bottom:12px}
+.pie p{margin:4px 0}
+.pie .eslogan{margin:0 0 24px}.pie .eslogan b{display:block;color:#fff;font-size:24px;font-weight:800;letter-spacing:-.01em}.pie .eslogan span{display:block;color:#C9CEC9;font-size:17px;margin-top:4px}
+
+@media (max-width:900px){
+  .cont{padding:0 20px}
+  .cab nav{gap:12px}
+  .cab nav .links{display:none}
+  .hero,.sim .caja,.prob .duo,.reglas .duo,.pagos,.dueno,.conf{grid-template-columns:1fr}
+  .hero{gap:32px}
+  .hero h1{font-size:40px}
+  .hero .foto{height:380px}
+  .flota{left:16px;bottom:16px;width:250px}
+  .flota .m{font-size:30px}
+  h2,.dueno h2{font-size:32px}
+  .sec{padding:64px 0}
+  .dueno .tx,.cierre,.inmo{padding:28px}
+  .dueno img{min-height:260px}
+  .calc{padding:22px}
+  .dos{grid-template-columns:1fr;gap:0}
+  .reglas ul{columns:1}
+  .ruta{grid-template-columns:1fr}
+  .ruta .fl{transform:rotate(90deg);justify-self:center}
+  .rueda{display:none}
+  .lista{display:block;margin-top:28px}
+  .lista .pl{display:flex;gap:16px;align-items:flex-start;position:relative;padding-bottom:26px}
+  .lista .pl:not(:last-of-type)::before{content:"";position:absolute;left:41px;top:88px;bottom:4px;width:3px;background:var(--verde-c)}
+  .lista .pl img{width:84px;height:84px;border-radius:50%;object-fit:cover;flex:none}
+  .lista .vuelve{display:flex;gap:14px;align-items:center;background:var(--verde);color:#fff;border-radius:18px;padding:16px 18px;font-weight:700}
+  .lista .vuelve svg{width:44px;height:44px;flex:none;color:var(--lima)}
+  .lista .vuelve small{display:block;font-weight:500;opacity:.9}
+  .cierre h2{font-size:30px}
+  .idioma button{padding:7px 8px}
+  .cab nav .b-borde{display:none}
+}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+/* Así funciona: animación */
+.rueda .aros path{stroke-dasharray:420;stroke-dashoffset:420}
+.rueda.ver .aros path{animation:dibuja 1s ease forwards}
+.rueda.ver .aros path:nth-of-type(2){animation-delay:.6s}.rueda.ver .aros path:nth-of-type(3){animation-delay:1.2s}
+@keyframes dibuja{to{stroke-dashoffset:0}}
+.rueda .moneda{opacity:0;transition:opacity .4s 1.8s}.rueda.ver .moneda{opacity:1}
+.rueda.ver .nodo img{animation:brilla 7.5s infinite}
+.rueda.ver .n2 img{animation-delay:2.5s}.rueda.ver .n3 img{animation-delay:5s}
+@keyframes brilla{0%,30%,100%{box-shadow:0 0 0 6px #fff,0 0 0 8px var(--verde-c);transform:scale(1)}8%,18%{box-shadow:0 0 0 6px #fff,0 0 0 12px var(--verde);transform:scale(1.08)}}
+.rueda .nodo img{transition:transform .3s}
+.rueda.ver .vuelta{animation:vuelve 7.5s infinite}
+@keyframes vuelve{0%,70%,100%{transform:translate(-50%,-50%) scale(1)}82%,92%{transform:translate(-50%,-50%) scale(1.12);box-shadow:0 0 0 8px rgba(180,71,42,.2)}}
+@media (prefers-reduced-motion:reduce){.rueda .aros path{stroke-dashoffset:0!important;animation:none!important}.rueda .moneda{display:none}.rueda.ver .nodo img,.rueda.ver .vuelta{animation:none!important}}
+
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="iso" viewBox="0 0 32 32"><g fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 16A6.5 6.5 0 1 1 15.2 11"/><polyline points="14.3,7.1 15.2,11 11.2,10.8"/><path d="M17.5 16H29M25 16v4M28.5 16v3"/></g></symbol></svg>
+
+<header class="cab">
+  <div class="cont">
+    <nav>
+      <a class="logo" href="#"><svg class="iso" aria-hidden="true"><use href="#iso"/></svg><span data-i18n="brand"></span> <small data-i18n="brand.on"></small></a>
+      <div class="links"><a href="#como" data-i18n="nav.how"></a><a href="#reglas" data-i18n="nav.rules"></a><a href="#duenos" data-i18n="nav.owners"></a><a href="#preguntas" data-i18n="nav.faq"></a></div>
+      <div class="der">
+        <div class="idioma" role="group" data-i18n-aria="lang.label">
+          <button type="button" data-lang="es" lang="es">ES</button><button type="button" data-lang="en" lang="en">EN</button><button type="button" data-lang="pt" lang="pt">PT</button>
+        </div>
+        <a class="btn b-borde b-chico" href="./app/" data-i18n="nav.enter"></a>
+      </div>
+    </nav>
+    <div class="hero">
+      <div>
+        <h1 data-i18n-html="hero.title"></h1>
+        <p class="beneficios" data-i18n-html="hero.sub"></p>
+        <div class="acc">
+          <a class="btn b-verde" href="#simulador" data-i18n="cta.simulate"></a>
+          <a class="btn b-borde" href="#duenos" data-i18n="cta.owner"></a>
+          <a class="btn b-borde" href="#inmobiliarias" data-i18n="cta.agency"></a>
+        </div>
+      </div>
+      <div class="foto">
+        <img src="https://images.unsplash.com/photo-1758273705867-c7d3d0eac839?w=1000&q=75" data-i18n-alt="alt.hero" alt="">
+        <div class="flota">
+          <div class="et" data-i18n="float.label"></div>
+          <div class="vuelve" data-i18n="float.back"></div>
+          <div class="m" data-i18n="float.big"></div>
+          <div class="v" data-i18n="float.line"></div>
+          <div class="parte" aria-hidden="true"><i class="pc" style="width:10%"></i><i class="pb" style="width:90%"></i></div>
+          <div class="v" data-i18n="float.split"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<section class="prob">
+  <div class="cont">
+    <h2 data-i18n="prob.title"></h2>
+    <p class="lead" data-i18n="prob.text"></p>
+    <div class="duo">
+      <div class="d1"><h3 data-i18n="prob.trad.h"></h3><span class="num" data-i18n="prob.trad.big"></span><span class="lbl" data-i18n="prob.trad.lbl"></span><p data-i18n="prob.trad.p"></p></div>
+      <div class="d2"><h3 data-i18n="prob.ours.h"></h3><span class="num" data-i18n="prob.ours.big"></span><span class="lbl" data-i18n="prob.ours.lbl"></span><p data-i18n="prob.ours.p"></p></div>
+    </div>
+  </div>
+</section>
+
+<section class="sec" id="como" style="background:var(--crema)">
+  <div class="cont">
+    <h2 data-i18n="how.title"></h2>
+    <p class="lead" data-i18n="how.sub"></p>
+    <div class="rueda">
+      <svg class="aros" viewBox="0 0 1000 820" aria-hidden="true">
+        <defs>
+          <marker id="pc" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#D9937C"/></marker>
+          <marker id="pf" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#B4472A"/></marker>
+        </defs>
+        <path d="M593.5 239.9 A230 230 0 0 1 728.7 474" fill="none" stroke="#D9937C" stroke-width="5" stroke-linecap="round" marker-end="url(#pc)"/>
+        <path d="M635.2 636.1 A230 230 0 0 1 364.8 636.1" fill="none" stroke="#D9937C" stroke-width="5" stroke-linecap="round" marker-end="url(#pc)"/>
+        <path d="M271.3 474 A230 230 0 0 1 406.5 239.9" fill="none" stroke="#B4472A" stroke-width="9" stroke-linecap="round" marker-end="url(#pf)"/>
+        <g class="moneda"><circle r="17" fill="#fff"/><circle r="12" fill="#B4472A"/><circle r="5" fill="#F4D9B8"/>
+          <animateMotion dur="7.5s" repeatCount="indefinite" path="M500 220 A230 230 0 1 1 499.9 220"/></g>
+      </svg>
+      <div class="nodo n1"><img src="https://images.unsplash.com/photo-1758273705849-861f3ee90333?w=400&q=75" data-i18n-alt="alt.s1" alt=""><span class="num">1</span></div>
+      <div class="nodo n2"><img src="https://images.unsplash.com/photo-1665249934445-1de680641f50?w=400&q=75" data-i18n-alt="alt.s2" alt=""><span class="num">2</span></div>
+      <div class="nodo n3"><img src="https://images.unsplash.com/photo-1758523671826-d7f8217ffac3?w=400&q=75" data-i18n-alt="alt.s3" alt=""><span class="num">3</span></div>
+      <div class="txp t1"><div class="et" data-i18n="s1.n"></div><h3 data-i18n="s1.h"></h3><p data-i18n="s1.p"></p></div>
+      <div class="txp t2"><div class="et" data-i18n="s2.n"></div><h3 data-i18n="s2.h"></h3><p data-i18n="s2.p"></p></div>
+      <div class="txp t3"><div class="et" data-i18n="s3.n"></div><h3 data-i18n="s3.h"></h3><p data-i18n="s3.p"></p></div>
+      <div class="centro"><svg class="iso" aria-hidden="true"><use href="#iso"/></svg><b data-i18n="how.big"></b><span data-i18n="how.center"></span></div>
+      <div class="vuelta"><svg aria-hidden="true"><use href="#iso"/></svg><span data-i18n="how.back"></span></div>
+    </div>
+    <div class="lista">
+      <div class="pl"><img src="https://images.unsplash.com/photo-1758273705849-861f3ee90333?w=300&q=75" data-i18n-alt="alt.s1" alt=""><div class="txp" style="position:static"><div class="et" data-i18n="s1.n"></div><h3 data-i18n="s1.h"></h3><p data-i18n="s1.p"></p></div></div>
+      <div class="pl"><img src="https://images.unsplash.com/photo-1665249934445-1de680641f50?w=300&q=75" data-i18n-alt="alt.s2" alt=""><div class="txp" style="position:static"><div class="et" data-i18n="s2.n"></div><h3 data-i18n="s2.h"></h3><p data-i18n="s2.p"></p></div></div>
+      <div class="pl"><img src="https://images.unsplash.com/photo-1758523671826-d7f8217ffac3?w=300&q=75" data-i18n-alt="alt.s3" alt=""><div class="txp" style="position:static"><div class="et" data-i18n="s3.n"></div><h3 data-i18n="s3.h"></h3><p data-i18n="s3.p"></p></div></div>
+      <div class="vuelve"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M38 34 A16 16 0 1 1 38 14" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/><polyline points="30,13 38,14 39,6" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg><div><span data-i18n="how.back"></span><small data-i18n="how.center.long"></small></div></div>
+    </div>
+  </div>
+</section>
+
+<section class="sec flujo" id="flujo">
+  <div class="cont">
+    <h2 data-i18n="sk.title"></h2>
+    <p class="lead" data-i18n="sk.sub"></p>
+    <figure class="sk-uno sk-uno1">
+      <div class="sk-lados">
+        <div class="lado t"><span data-i18n="sk.t.h"></span><b class="sk-big sk-big-t"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="currentColor"/><path d="M8 8l8 8M16 8l-8 8" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/></svg><span data-i18n="sk.t.big"></span></b></div>
+        <div class="lado o"><span data-i18n="sk.o.h"></span><b class="sk-big sk-big-o"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="currentColor"/><path d="M7 12.5l3.2 3.2L17 9" stroke="#fff" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg><span data-i18n="sk.o.big"></span></b></div>
+      </div>
+      <svg id="skU" viewBox="0 0 1100 420" role="img"></svg>
+    </figure>
+    <div class="sk-det" id="skDet" aria-live="polite"></div>
+    <p class="nota" data-i18n="sk.note"></p>
+    <details><summary data-i18n="sk.table"></summary><table id="skTab"></table></details>
+  </div>
+</section>
+
+<section class="sim" id="simulador">
+  <div class="cont caja">
+    <div>
+      <h2 data-i18n="sim.title"></h2>
+      <p class="lead" data-i18n="sim.text"></p>
+    </div>
+    <div class="calc">
+      <label for="alq" data-i18n="sim.rent"></label>
+      <div class="mon"><span>USD</span><input id="alq" inputmode="numeric" value="750" autocomplete="off"></div>
+      <input type="range" id="rango" min="200" max="3000" step="50" value="750" data-i18n-aria="sim.rent">
+      <p class="ayuda" data-i18n="sim.rent.help"></p>
+      <span class="lab" id="ld" data-i18n="sim.dur"></span><div class="chips" role="group" aria-labelledby="ld" id="chD"></div>
+      <span class="lab" id="lp" data-i18n="sim.pay"></span><div class="chips" role="group" aria-labelledby="lp" id="chP"></div>
+      <p class="ayuda" data-i18n="sim.pay.help"></p>
+      <div class="res res2" aria-live="polite">
+        <div class="grupo">
+          <span class="gh" data-i18n="out.h.g"></span>
+          <div class="hero-r"><span data-i18n="out.b2"></span><b id="oB"></b></div>
+          <div class="parte" aria-hidden="true"><i class="pc" id="bc"></i><i class="pb" id="bb"></i></div>
+          <div class="fila"><span data-i18n="out.g2"></span><b id="oG"></b></div>
+          <div class="fila co"><span data-i18n="out.c2"></span><b id="oC"></b></div>
+          <p class="lim2" id="oCov"></p>
+        </div>
+        <div class="grupo">
+          <span class="gh" data-i18n="out.h.a"></span>
+          <div class="fila"><span data-i18n="out.dur"></span><b id="oD"></b></div>
+          <div class="fila"><span data-i18n="out.m"></span><b id="oM"></b></div>
+        </div>
+      </div>
+      <p class="sup" data-i18n="sim.note"></p>
+    </div>
+  </div>
+</section>
+
+
+<section class="sec reglas" id="reglas" style="background:var(--crema)">
+  <div class="cont">
+    <h2 class="acento" data-i18n-html="rules.title"></h2>
+    <p class="lead" data-i18n="rules.text"></p>
+    <div class="ejemplo">
+      <div class="tira"><i class=""><b data-i18n="m.1"></b></i><i class=""><b data-i18n="m.2"></b></i><i class=""><b data-i18n="m.3"></b></i><i class="x"><b data-i18n="m.4"></b><small data-i18n="rules.leg.no"></small></i><i class="x"><b data-i18n="m.5"></b><small data-i18n="rules.leg.no"></small></i><i class=""><b data-i18n="m.6"></b></i></div>
+      <p class="sale" data-i18n="rules.c1.h"></p>
+    </div>
+    <div class="nocobra"><p data-i18n="rules.c2.p"></p><p data-i18n="rules.c3.p"></p></div>
+    <p class="pagaste" data-i18n="rules.paid"></p>
+    <p class="tope" data-i18n-html="rules.cap"></p>
+  </div>
+</section>
+
+<section class="sec">
+  <div class="cont pagos">
+    <div>
+      <h2 data-i18n="pay.title"></h2>
+      <p class="lead" data-i18n="pay.text"></p>
+      <div class="modos">
+        <div class="mo1"><h3 data-i18n="pay.m1.h"></h3><p data-i18n="pay.m1.p"></p></div>
+      </div>
+      <p class="nota" data-i18n="pay.fee"></p>
+      <p class="nota chica" data-i18n="pay.sim"></p>
+    </div>
+    <div class="meses">
+      <h3 data-i18n="pay.cal.h"></h3>
+      <p class="sub" data-i18n="pay.cal.sub"></p>
+      <div class="mes"><span data-mes="2026-12"></span><span class="est e1" data-i18n="payment.delivered"></span></div>
+      <div class="mes"><span data-mes="2027-01"></span><span class="est e2" data-i18n="payment.confirmed"></span></div>
+      <div class="mes"><span data-mes="2027-02"></span><span class="est e3" data-i18n="payment.pending"></span></div>
+    </div>
+  </div>
+</section>
+
+<section class="cont" id="duenos">
+  <div class="dueno">
+    <img src="https://images.unsplash.com/photo-1720805752653-10ddccea4c94?w=1000&q=75" data-i18n-alt="alt.owner" alt="">
+    <div class="tx">
+      <h2 data-i18n="owner.title"></h2>
+      <p data-i18n="owner.p"></p>
+      <ul><li data-i18n="owner.l1"></li><li data-i18n="owner.l2"></li><li data-i18n="owner.l3"></li></ul>
+      <p class="lim" data-i18n="owner.limit"></p>
+      <a class="btn b-verde" href="./app/#aceptar" data-i18n="cta.owner"></a>
+    </div>
+  </div>
+  <div class="inmo" id="inmobiliarias">
+    <div><h3 data-i18n="agency.h"></h3><p data-i18n="agency.p"></p></div>
+    <a class="btn b-negro" href="./app/#inmo" data-i18n="cta.agency"></a>
+  </div>
+</section>
+
+<section class="sec" style="background:var(--crema)">
+  <div class="cont conf">
+    <div><h2 data-i18n="cardano.title"></h2><p class="lead" data-i18n="cardano.text"></p><p class="fechas" data-i18n="cardano.dates"></p><p class="hon" data-i18n="cardano.honest"></p></div>
+    <div>
+      <div class="fila"><div><b data-i18n="cardano.r1.h"></b><span data-i18n="cardano.r1.p"></span></div><a href="#" data-i18n="cardano.see"></a></div>
+      <div class="fila"><div><b data-i18n="cardano.r2.h"></b><span data-i18n="cardano.r2.p"></span></div><a href="https://github.com/alanviera/CardanoHackathon2026">GitHub</a></div>
+      <div class="fila"><div><b data-i18n="cardano.r3.h"></b><span data-i18n="cardano.r3.p"></span></div><a href="#" data-i18n="cardano.example"></a></div>
+    </div>
+  </div>
+</section>
+
+<section class="cont faq" id="preguntas">
+  <h2 data-i18n="faq.title"></h2>
+  <details open><summary data-i18n="faq.q1"></summary><p data-i18n="faq.a1"></p></details>
+  <details><summary data-i18n="faq.q7"></summary><p data-i18n-html="faq.a7"></p></details>
+  <details><summary data-i18n="faq.q8"></summary><p data-i18n-html="faq.a8"></p></details>
+  <details><summary data-i18n="faq.q3"></summary><p data-i18n="faq.a3"></p></details>
+  <details><summary data-i18n="faq.q4"></summary><p data-i18n="faq.a4"></p></details>
+  <details><summary data-i18n="faq.q5"></summary><p data-i18n="faq.a5"></p></details>
+  <details><summary data-i18n="faq.q6"></summary><p data-i18n="faq.a6"></p></details>
+  <div class="aviso">
+    <h3 data-i18n="warn.title"></h3>
+    <ul><li data-i18n="warn.1"></li><li data-i18n="warn.2"></li><li data-i18n="warn.3"></li><li data-i18n="warn.4"></li><li data-i18n="warn.5"></li></ul>
+  </div>
+</section>
+
+<section class="cont" style="margin-top:96px">
+  <div class="cierre"><h2 data-i18n="close.title"></h2><a class="btn b-negro" href="#simulador" data-i18n="cta.simulate"></a></div>
+</section>
+
+<footer class="pie">
+  <div class="cont">
+    <div class="logo"><svg class="iso" aria-hidden="true"><use href="#iso"/></svg><span data-i18n="brand"></span> <small data-i18n="brand.on"></small></div>
+    <div class="eslogan"><b data-i18n="foot.slogan"></b><span data-i18n="foot.tagline"></span></div>
+    <p data-i18n="foot.1"></p>
+    <p data-i18n="foot.2"></p>
+    <p data-i18n="foot.3"></p>
+  </div>
+</footer>
+
+<script>
+/* Catálogos por clave. es-AR es el idioma base y el respaldo. */
+const I18N={
+es:{
+"doc.title":"Garantía en Cardano · una garantía de alquiler que se puede recuperar",
+"lang.label":"Idioma",
+"nav.how":"Cómo funciona","nav.rules":"Reglas","nav.owners":"Propietarios","nav.faq":"Preguntas","nav.enter":"Entrar",
+"hero.title":"Una garantía de alquiler <span>que se puede recuperar.</span>",
+"hero.sub":"<span class=\"ben\"><b>Para quien alquila:</b> al terminar el contrato recupera el 90 % de lo que puso.</span><span class=\"ben\"><b>Para el dueño:</b> si dejan de pagarle dos meses seguidos, cobra todo el saldo guardado, con reglas que cualquiera puede revisar en Cardano.</span>",
+"cta.simulate":"Simulá una garantía","cta.owner":"Soy propietario","cta.agency":"Soy inmobiliaria",
+"alt.hero":"Mujer joven usando el celular en el sillón de su casa",
+"float.big":"2,7 meses de alquiler","how.big":"90 %","pay.m1.h":"Cada pago, registrado","pay.m1.p":"Registro y seguimiento automáticos contra el contrato inteligente. El pago queda protegido: nadie puede decir que no se pagó.","float.label":"Garantía · Depto 4.º B","float.back":"Se recupera el 90 % ↩","float.line":"de los 3 meses de alquiler depositados, al terminar el contrato.","float.split":"10 % costos · 90 % vuelve a quien alquila",
+"prob.title":"Hoy la garantía de alquiler se paga y no vuelve.",
+"prob.text":"Y se suma al depósito que se le deja al dueño. Acá, en cambio, la mayor parte de lo que se pone queda guardada y vuelve a quien alquila al final.",
+"prob.trad.h":"Garantía tradicional","prob.trad.p":"Según sus condiciones, puede cubrir más que su precio.",
+"prob.ours.h":"Garantía en Cardano","prob.trad.big":"Se recupera el 0 %","prob.trad.lbl":"Es un gasto","prob.ours.big":"Se recupera el 90 %","prob.ours.lbl":"Al final vuelven 2,7 de los 3 meses de alquiler depositados","prob.ours.p":"La idea es que no cueste más que una tradicional. Cubre hasta el saldo guardado, no más.",
+"prob.dep":"Esto reemplaza la garantía, que cubre la falta de pago del alquiler. El depósito sigue aparte, como siempre, para los daños.",
+"sim.title":"Simulá una garantía.","sim.text":"Los mismos datos que vas a cargar en la app. Son supuestos de ejemplo, no una cotización.",
+"sim.rent":"Valor del alquiler por mes","sim.months":"Garantía de","sim.years":"Plazo",
+"sim.comp":"Una garantía tradicional por el mismo plazo cuesta","sim.comp.help":"Ingresá la cotización de una garantía tradicional, si hay una. Sin cotización no comparamos: no inventamos precios de otros.",
+"m.one":"{n} mes","m.other":"{n} meses","y.one":"{n} año","y.other":"{n} años",
+"out.g":"Depósito inicial","out.c":"Costos (10 %)","balance.locked":"Saldo bloqueado","out.cov":"Cobertura máxima","out.covunit":"{n} meses de alquiler",
+"coverage.limit":"Cobertura limitada al saldo disponible",
+"out.renew":"Renovación anual, si nada cambia","out.net":"Costo definitivo en {y}","out.save":"Diferencia con la tradicional",
+"out.less":"{p} menos","out.more":"Sale más caro","out.nocmp":"Poné una cotización para comparar",
+"sim.note":"Supuestos: garantía de 3 meses de alquiler y costos del 10 %, sin rendimientos. En pesos y tarjeta, cotización de ejemplo de 1.450 por dólar. Cifras de ejemplo, no tarifas aprobadas.",
+"how.title":"Así funciona","how.sub":"Un círculo: la plata entra, cubre al dueño mientras dura el alquiler y vuelve.",
+"s1.n":"Paso 1","s1.h":"Se deposita la garantía","s1.p":"Desde el celular o la compu. El dueño ve que está antes de entregar la llave.",
+"s2.n":"Paso 2","s2.h":"Se paga el alquiler","s2.p":"Cada mes queda registrado y el contrato inteligente lo sigue solo.",
+"s3.n":"Paso 3","s3.h":"Termina el contrato","s3.p":"Si se cumplió, el contrato libera el saldo a quien alquila.",
+"how.back":"y vuelve el 90 % de la plata","how.center":"de lo depositado vuelve","how.center.long":"2,7 de los 3 meses de alquiler, en el ejemplo",
+"alt.s1":"Mujer joven con el celular en el sillón","alt.s2":"Living de un departamento luminoso","alt.s3":"Pareja joven sentada entre cajas de mudanza",
+"rules.title":"La garantía se libera a favor del dueño <span>solo si faltan dos meses seguidos</span> de alquiler.",
+"rules.text":"Por ejemplo, abril y mayo:",
+"rules.ok.h":"Si pagaste todo","rules.ok.p":"vuelven a vos al terminar el contrato.",
+"rules.no.h":"Si hay dos meses seguidos sin pagar","rules.no.p":"van al dueño, después de una revisión.",
+"rules.l1":"Un mes sin pagar no alcanza.","rules.l2":"Dos meses sin pagar que no son seguidos no alcanzan.","rules.l3":"Si las pruebas faltan o se contradicen, nada se ejecuta hasta resolverlo.","rules.l4":"La garantía se paga una sola vez: sin pagos parciales ni doble cobro.","rules.l5":"Una falla del proveedor de pagos no cuenta como impago.","rules.l6":"Con una disputa abierta, la plata no se libera por vencimiento.",
+"rules.c1.h":"El dueño cobra todo el saldo, 2,7 meses de alquiler, una sola vez.","rules.c1.p":"No se pagaron abril ni mayo. El dueño recibe todo el saldo guardado, una sola vez.","rules.c2.h":"El dueño no cobra","rules.c2.p":"No cobra si falta un solo mes.","rules.c3.h":"El dueño no cobra","rules.c3.p":"No cobra si los meses no son seguidos.","rules.leg.ok":"pagado","rules.leg.no":"sin pagar","rules.paid":"Si se paga la totalidad del contrato en tiempo y forma, el saldo guardado, 2,7 meses de alquiler, vuelve a quien alquila al terminar.","m.1":"Ene","m.2":"Feb","m.3":"Mar","m.4":"Abr","m.5":"May","m.6":"Jun","rules.cap":"<b>La cobertura es limitada al saldo guardado.</b> En el ejemplo son 2,7 meses de alquiler: alcanzan para los 2 meses impagos que habilitan el cobro. Quien alquila recupera el 90 % si cumple, y el dueño queda cubierto si no.",
+"pay.title":"Seguimiento mes a mes.","pay.text":"La garantía viene con el seguimiento de cada pago del alquiler. Quien alquila y el dueño ven lo mismo: qué está pagado y qué no.",
+"pay.1.h":"Vos pagás","pay.1.p":"Con lo que quieras: pesos, dólares, tarjeta o tu billetera.","pay.2.h":"Pasa por Cardano","pay.2.p":"La conversión se hace sola, por detrás. Queda registrado con el contrato y el mes que paga.","pay.3.h":"El dueño recibe","pay.3.p":"En lo que elija: pesos o dólares en su cuenta, o su billetera.",
+"pay.fee":"Quien alquila paga con lo que quiera y el dueño recibe en lo que elija: la conversión se hace sola. Si hay costos de terceros, se muestran antes de pagar.",
+"pay.sim":"En este prototipo la conversión de moneda está simulada.",
+"pay.cal.h":"Lo que ven las dos partes","pay.cal.sub":"Ejemplo de seguimiento.",
+"payment.pending":"Pago pendiente","payment.confirmed":"Pago confirmado en Cardano","payment.delivered":"Entregado al dueño",
+"owner.title":"¿Alquilás tu departamento?","owner.p":"La garantía está depositada antes de entregar la llave, y ves cada pago del alquiler con su comprobante.",
+"owner.l1":"Ves el depósito antes de firmar","owner.l2":"Cada mes, el comprobante del pago","owner.l3":"Con dos meses seguidos sin pagar, cobrás el saldo",
+"owner.limit":"La cobertura llega hasta el saldo guardado, no más.","alt.owner":"Hombre joven hablando por teléfono con la laptop en el sillón",
+"agency.h":"¿Sos inmobiliaria?","agency.p":"Ofrecé la garantía a tus inquilinos y seguí cada contrato desde un panel. No tenés poder sobre los fondos: nadie los mueve por fuera de las reglas.",
+"cardano.title":"Por qué en Cardano","cardano.dates":"El contrato tiene fecha de inicio y de fin. No retenemos la plata ni cobramos de más: la protegemos mientras dura y, al terminar, va a quien corresponde. Si nadie reclama a tiempo, vuelve sola a quien alquila.","cardano.text":"Ni el dueño ni nosotros podemos tocar la plata por fuera de las reglas, y nadie puede inventar un impago: cada pago queda registrado y el contrato solo libera el saldo si se cumple la regla.",
+"cardano.honest":"No todo está en la cadena: la conversión de moneda, la identidad y quien acredita los impagos son servicios externos, y los mostramos como tales.",
+"cardano.r1.h":"El contrato","cardano.r1.p":"Su dirección en la red de prueba de Cardano (preprod).","cardano.r2.h":"El código","cardano.r2.p":"Abierto, con sus pruebas automáticas.","cardano.r3.h":"Los movimientos","cardano.r3.p":"Cada uno con su comprobante en un explorador público.","cardano.see":"Ver","cardano.example":"Ejemplo",
+"sk.title":"¿Tu garantía adónde va?","sk.sub":"La misma garantía, dos caminos. El ancho de cada banda es la parte que va por ahí. Tocá una parte para ver el detalle.","sk.opt.ok":"Si se cumple el contrato","sk.opt.no":"Si faltan dos meses seguidos","sk.n.in":"Garantía depositada","sk.n.in.s":"por quien alquila, en pesos, dólares, tarjeta o billetera","sk.n.conv":"Se convierte a tUSD","sk.n.conv.s":"dólar digital, mismo monto","sk.n.keep":"Guardado en Cardano","sk.n.keep.s":"nadie lo mueve fuera de las reglas","sk.n.cost":"Costos, 10 %","sk.n.cost.s":"se cobran una vez por año de contrato","sk.n.back":"Vuelve a quien alquila","sk.n.back.s":"al terminar, en su moneda","sk.n.own":"Cobra el dueño","sk.n.own.s":"una sola vez, en su moneda","sk.note":"Porcentajes sobre la misma garantía en los dos casos. El 10 % de costos y su reparto son una hipótesis, no una tarifa aprobada.","sk.table":"Ver los números","sk.col.de":"De","sk.col.a":"A","sk.col.m":"Parte",
+"sk.c.t":"Para qué son los costos","sk.c.when":"Los costos son el 10 % de la garantía: se cobran al armarla y otra vez en cada renovación anual. Lo guardado no se toca. El reparto entre conceptos es un ejemplo, no una tarifa aprobada.","sk.c1":"Plataforma","sk.c1.d":"la app, el seguimiento mes a mes de los pagos y los avisos de vencimiento e impago.","sk.c2":"Inmobiliaria","sk.c2.d":"armar el contrato, cargarlo y acompañarlo hasta el final.","sk.c3":"Verificación","sk.c3.d":"confirmar quiénes son las partes y que los datos del contrato sean correctos.","sk.c4":"Red de Cardano","sk.c4.d":"las comisiones de cada operación que queda registrada en la cadena.","sk.c5":"Conversión","sk.c5.d":"pasar de pesos o dólares a dólar digital al entrar, y a la moneda elegida al salir.","sk.c.note":"Ejemplo: el 10 % y su reparto entre estos conceptos todavía no están definidos; no es una tarifa aprobada.",
+"sk.c1.s":"app, seguimiento y avisos","sk.c2.s":"armar y acompañar el contrato","sk.c3.s":"identidad y datos del contrato","sk.c5.s":"a dólar digital y de vuelta","sk.c4.s":"comisiones de la cadena","sk.c.ej":"Costos, 10 % · reparto de ejemplo",
+"sk.t.h":"Garantía tradicional","sk.t.big":"Vuelve el 0 %","sk.o.h":"Garantía en Cardano","sk.o.big":"Vuelve el 90 %","sk.n.pago":"Lo que se paga","sk.n.pago.s":"por quien alquila","sk.n.emp":"Se la queda la empresa","sk.n.emp.s":"es un gasto","sk.n.zero":"Vuelve a quien alquila","sk.n.zero.s":"nada, al terminar","sk.n.back.s2":"guardado en Cardano","sk.n.cost.s2":"tocá para ver el desglose","sk.hint":"Tocá cualquier parte de los diagramas.","sk.d.tin":"Quien alquila le paga a una empresa de garantías para que lo respalde ante el dueño.","sk.d.emp":"La empresa se queda con todo lo que se pagó. Es el precio del servicio, como un seguro: no se devuelve aunque el contrato se cumpla.","sk.d.zero":"Al terminar el contrato, quien alquila no recupera nada de lo que pagó.","sk.d.oin":"Quien alquila deposita la garantía una sola vez, al firmar, con pesos, dólares, tarjeta o billetera. Se convierte a dólar digital sin cambiar el monto.","sk.d.back":"El 90 % queda guardado en un contrato inteligente en Cardano, que nadie puede mover fuera de las reglas. Si el contrato se cumple, al terminar vuelve a quien alquila, en la moneda que elija. Si faltan dos meses seguidos de alquiler, lo cobra el dueño.","sk.d.cost":"El 10 % paga el servicio. Se cobra al armar la garantía y en cada renovación anual; lo guardado no se toca. Reparto de ejemplo, no tarifa aprobada.",
+"sk.paid":"Quien alquila deposita el 100 %","sk.n.costo":"Costos","brand":"Garantía","brand.on":"en Cardano","sim.rent.help":"Escribí el monto o mové la barra.","sim.dur":"Duración","sim.pay":"Forma de pago de la mensualidad","sim.pay.help":"La podés cambiar después.","sim.p.ars":"Pesos","sim.p.usd":"Dólares","sim.p.tarjeta":"Tarjeta","sim.p.cripto":"Billetera","out.dur":"Duración del contrato","out.g2":"Ponés una vez (3 meses de alquiler)","out.c2":"Costos, 10 % (hipótesis)","out.b2":"Te vuelve al final","out.m":"Cada mes pagás","out.cov2":"Cubre {n} meses de alquiler. Sin rendimientos. Los costos se descuentan, no se suman.","out.h.g":"Tu garantía","out.h.a":"Tu alquiler","sk.n.mid":"Tu dinero","sk.d.mid":"Lo que pone quien alquila como garantía. A la izquierda, qué pasa con una garantía tradicional; a la derecha, con la garantía en Cardano.","faq.title":"Preguntas frecuentes",
+"faq.q1":"¿Cuánto recupera quien alquila?","faq.a1":"El saldo guardado: lo depositado menos los costos. En el ejemplo, 2,7 de los 3 meses de alquiler depositados (el 90 %). No prometemos rendimientos.",
+"faq.q2":"¿Reemplaza el depósito?","faq.a2":"No. El depósito que le das al dueño sigue aparte. Esto reemplaza la garantía comercial.",
+"faq.q7":"¿Qué es un contrato inteligente?",
+"faq.a7":"Es un acuerdo escrito como un programa que se cumple solo. Las reglas (cuándo vuelve la plata y cuándo se libera a favor del dueño) quedan fijas desde el primer día, y nadie las puede cambiar después: ni el dueño, ni quien alquila, ni nosotros. Es como una caja que solo se abre si pasa lo que se acordó.<span class=\"tec\"><b>Detalle técnico:</b> El contrato está escrito en Aiken y corre en la red de Cardano. Para liberar el saldo a favor del dueño hacen falta las firmas de 2 de 3 verificadores independientes. Si nadie reclama antes de la fecha de fin, la plata vuelve sola a quien la depositó.</span>",
+"faq.q8":"¿En qué se guarda la plata?",
+"faq.a8":"En una moneda estable: una moneda digital que vale lo mismo que un dólar. Así el saldo guardado no sube ni baja con el precio de las criptomonedas y mantiene su valor en dólares hasta el final. Quien alquila no necesita manejarla: puede pagar en pesos o dólares, y la conversión se hace al depositar y al devolver.<span class=\"tec\"><b>Detalle técnico:</b> En el prototipo se usa una moneda estable de prueba (tUSD) en la red de prueba preprod, y la conversión está simulada. Una moneda estable real tiene riesgos propios, como los de su emisor y su liquidez.</span>",
+"faq.q3":"¿Qué pasa si el alquiler se atrasa un mes?","faq.a3":"Un mes sin pagar no habilita al dueño a cobrar la garantía. Hacen falta dos meses seguidos, acreditados.",
+"faq.q4":"¿Y si el contrato dura más de un año?","faq.a4":"La garantía se renueva una vez por año. Si nada cambia, se pagan otra vez los costos (el 10 %, 0,3 meses de alquiler en el ejemplo) y el saldo sigue guardado. Si algo cambia, se recalcula y se pide la conformidad de las partes.",
+"faq.q5":"¿Se puede usar hoy con plata real?","faq.a5":"Todavía no. Es un prototipo en la red de prueba de Cardano, con montos de prueba.",
+"faq.q6":"¿Hace falta saber de cripto?","faq.a6":"No. Pagás con lo que uses hoy, transferencia o tarjeta, y la conversión se hace sola. La billetera es opcional.",
+"ruta.title":"Qué se puede probar hoy","ruta.lead":"Lo que ya hace el contrato en la red de prueba de Cardano, y todo lo que se puede recorrer en la demo con datos de ejemplo.","ruta.hoy":"En la red de prueba de Cardano","ruta.sim":"Funciona en la demo · datos de ejemplo","ruta.prox":"Próximo paso","ruta.h1":"El depósito queda bloqueado por un contrato en Cardano: nadie lo mueve por fuera de las reglas.","ruta.h2":"Si nadie reclama a tiempo, la plata vuelve sola a quien la depositó.","ruta.h3":"Para cobrar, el dueño necesita la firma de 2 de 3 verificadores independientes.","ruta.h4":"Con la firma de las dos partes se puede cerrar de común acuerdo.","ruta.h5":"Un interruptor de pausa frena cualquier pago ante un problema.","ruta.s1":"Pagar en pesos y la conversión de moneda.","ruta.s2":"La verificación de identidad.","ruta.s3":"Comprobar los dos meses sin pagar: en la demo lo hacen los verificadores.","ruta.s4":"Los costos del 10 % y su desglose.","ruta.p1":"Pagos mensuales registrados mes por mes, con su comprobante.","ruta.p2":"Dos impagos seguidos habilitan el cobro del saldo entero.","ruta.p3":"Oponerse a un reclamo.","ruta.p4":"Renovación anual sin retirar y volver a depositar.","ruta.p5":"Panel para inmobiliarias e historial de pagos al día.","warn.title":"Antes de seguir",
+"warn.1":"Prototipo de hackathon. No es un producto financiero habilitado ni una aseguradora.","warn.2":"Funciona en la red de prueba de Cardano (preprod), con montos de prueba.","warn.3":"La conversión de moneda, la identidad y la acreditación de impagos están simuladas.","warn.4":"Los costos del 10 % son una hipótesis, no una tarifa aprobada.","warn.5":"La moneda estable que guarda el saldo tiene riesgos propios (emisor y liquidez).",
+"close.title":"La próxima garantía, de vuelta.",
+"foot.slogan":"Contrato inteligente para tu tranquilidad.",
+"foot.tagline":"Por fuera, un alquiler común. Por dentro, una garantía que no se puede romper.",
+"foot.1":"Prototipo de RidiaDevs para el Cardano DevX Hackathon 2026. Funciona solo en la red de prueba; no usa plata real.","foot.2":"Cardano™ es una marca de la Cardano Foundation. Este proyecto es independiente y no está respaldado por ella.","foot.3":"Fotos: Unsplash."
+},
+en:{
+"doc.title":"Guarantee on Cardano · a rental guarantee that can be recovered",
+"lang.label":"Language",
+"nav.how":"How it works","nav.rules":"Rules","nav.owners":"Landlords","nav.faq":"FAQ","nav.enter":"Sign in",
+"hero.title":"A rental guarantee <span>that can be recovered.</span>",
+"hero.sub":"<span class=\"ben\"><b>For the tenant:</b> when the lease ends, they get back 90% of what they put in.</span><span class=\"ben\"><b>For the landlord:</b> if rent goes unpaid two months in a row, they collect the whole locked balance, under rules anyone can check on Cardano.</span>",
+"cta.simulate":"Estimate a guarantee","cta.owner":"I'm a landlord","cta.agency":"I'm a real estate agency",
+"alt.hero":"Young woman using her phone on the couch at home",
+"float.big":"2.7 months of rent","how.big":"90%","pay.m1.h":"Every payment, recorded","pay.m1.p":"Automatic recording and tracking against the smart contract. The payment is protected: nobody can claim it wasn't paid.","float.label":"Guarantee · Apt 4B","float.back":"90% comes back ↩","float.line":"of the 3 months of rent deposited, when the lease ends.","float.split":"10% costs · 90% back to the tenant",
+"prob.title":"Today a rental guarantee is paid and never comes back.",
+"prob.text":"And it comes on top of the deposit left with the landlord. Here, instead, most of what is put in stays locked and goes back to the tenant at the end.",
+"prob.trad.h":"Traditional guarantee","prob.trad.p":"Depending on its terms, it may cover more than its price.",
+"prob.ours.h":"Guarantee on Cardano","prob.trad.big":"0% comes back","prob.trad.lbl":"It's an expense","prob.ours.big":"90% comes back","prob.ours.lbl":"At the end, 2.7 of the 3 months of rent deposited come back","prob.ours.p":"The aim is for it not to cost more than a traditional one. It covers up to the locked balance, no more.",
+"prob.dep":"This replaces the guarantee, which covers unpaid rent. The deposit stays separate, as always, for damages.",
+"sim.title":"Estimate a guarantee.","sim.text":"The same details you'll enter in the app. These are example assumptions, not a quote.",
+"sim.rent":"Monthly rent","sim.months":"Guarantee of","sim.years":"Term",
+"sim.comp":"A traditional guarantee for the same term costs","sim.comp.help":"Enter a quote for a traditional guarantee, if there is one. Without a quote we don't compare: we don't make up other providers' prices.",
+"m.one":"{n} month","m.other":"{n} months","y.one":"{n} year","y.other":"{n} years",
+"out.g":"Upfront deposit","out.c":"Costs (10%)","balance.locked":"Locked balance","out.cov":"Maximum coverage","out.covunit":"{n} months of rent",
+"coverage.limit":"Coverage limited to available balance",
+"out.renew":"Yearly renewal, if nothing changes","out.net":"Final cost over {y}","out.save":"Difference vs. traditional",
+"out.less":"{p} less","out.more":"It costs more","out.nocmp":"Enter a quote to compare",
+"sim.note":"Assumptions: a 3-months-of-rent guarantee and 10% costs, no yield. For pesos and card, an example rate of 1,450 per dollar. Example figures, not approved fees.",
+"how.title":"How it works","how.sub":"A circle: the money goes in, covers the landlord while the lease lasts, and comes back.",
+"s1.n":"Step 1","s1.h":"The guarantee is deposited","s1.p":"From a phone or computer. The landlord sees it's there before handing over the keys.",
+"s2.n":"Step 2","s2.h":"Rent is paid","s2.p":"Each month is recorded and the smart contract tracks it on its own.",
+"s3.n":"Step 3","s3.h":"The lease ends","s3.p":"If the terms were met, the contract releases the balance to the tenant.",
+"how.back":"and 90% of the money comes back","how.center":"of the deposit comes back","how.center.long":"2.7 of the 3 months of rent, in the example",
+"alt.s1":"Young woman with her phone on the couch","alt.s2":"Bright apartment living room","alt.s3":"Young couple sitting among moving boxes",
+"rules.title":"The guarantee is released to the landlord <span>only if two months of rent in a row go unpaid.</span>",
+"rules.text":"For example, April and May:",
+"rules.ok.h":"If you paid everything","rules.ok.p":"come back to you when the lease ends.",
+"rules.no.h":"If two consecutive months go unpaid","rules.no.p":"go to the landlord, after a review.",
+"rules.l1":"One unpaid month is not enough.","rules.l2":"Two unpaid months that aren't consecutive are not enough.","rules.l3":"If evidence is missing or contradictory, nothing executes until it's resolved.","rules.l4":"The guarantee pays out once: no partial payouts, no double payment.","rules.l5":"A payment provider failure doesn't count as non-payment.","rules.l6":"With an open dispute, money isn't released just because time ran out.",
+"rules.c1.h":"The landlord gets the whole balance, 2.7 months of rent, once.","rules.c1.p":"April and May went unpaid. The landlord receives the whole saved balance, once.","rules.c2.h":"The landlord gets nothing","rules.c2.p":"No payout if only one month is missed.","rules.c3.h":"The landlord gets nothing","rules.c3.p":"No payout if the months aren't in a row.","rules.leg.ok":"paid","rules.leg.no":"unpaid","rules.paid":"If the whole lease is paid in full and on time, the saved balance, 2.7 months of rent, goes back to the tenant at the end.","m.1":"Jan","m.2":"Feb","m.3":"Mar","m.4":"Apr","m.5":"May","m.6":"Jun","rules.cap":"<b>Coverage is limited to the locked balance.</b> In the example that's 2.7 months of rent: enough for the 2 unpaid months that trigger the payout. The tenant gets 90% back if the terms are met, and the landlord is covered if they aren't.",
+"pay.title":"Month-by-month tracking.","pay.text":"The guarantee comes with tracking of every rent payment. The tenant and the landlord see the same thing: what's paid and what isn't.",
+"pay.1.h":"You pay","pay.1.p":"With whatever you like: pesos, dollars, card or your wallet.","pay.2.h":"Goes through Cardano","pay.2.p":"The conversion happens on its own, behind the scenes. It's recorded with the lease and the month it pays.","pay.3.h":"Landlord receives","pay.3.p":"In whatever they choose: pesos or dollars in their account, or their wallet.",
+"pay.fee":"The tenant pays with whatever they like and the landlord receives in whatever they choose: the conversion happens on its own. Any third-party costs are shown before paying.",
+"pay.sim":"In this prototype, currency conversion is simulated.",
+"pay.cal.h":"What both parties see","pay.cal.sub":"Tracking example.",
+"payment.pending":"Payment pending","payment.confirmed":"Payment confirmed on Cardano","payment.delivered":"Delivered to landlord",
+"owner.title":"Renting out your apartment?","owner.p":"The guarantee is deposited before you hand over the keys, and you see every rent payment with its receipt.",
+"owner.l1":"See the deposit before you sign","owner.l2":"A receipt for every monthly payment","owner.l3":"Two consecutive unpaid months: you collect the balance",
+"owner.limit":"Coverage goes up to the locked balance, no more.","alt.owner":"Young man on the phone with a laptop on the couch",
+"agency.h":"Are you a real estate agency?","agency.p":"Offer the guarantee to your tenants and track every lease from a dashboard. You have no power over the funds: nobody moves them outside the rules.",
+"cardano.title":"Why Cardano","cardano.dates":"The contract has a start and an end date. We don't hold on to the money or charge extra: we protect it while it lasts and, at the end, it goes to whoever it belongs to. If nobody claims in time, it goes back to the tenant on its own.","cardano.text":"Neither the landlord nor we can touch the money outside the rules, and nobody can make up a missed payment: every payment is recorded and the contract only releases the balance if the rule is met.",
+"cardano.honest":"Not everything is on-chain: currency conversion, identity and whoever verifies non-payment are external services, and we show them as such.",
+"cardano.r1.h":"The contract","cardano.r1.p":"Its address on the Cardano test network (preprod).","cardano.r2.h":"The code","cardano.r2.p":"Open source, with automated tests.","cardano.r3.h":"The transactions","cardano.r3.p":"Each with its receipt on a public explorer.","cardano.see":"View","cardano.example":"Example",
+"sk.title":"Where does your deposit go?","sk.sub":"The same deposit, two paths. The width of each band is the share that goes that way. Tap a part to see the detail.","sk.opt.ok":"If the lease is honored","sk.opt.no":"If two months in a row are missed","sk.n.in":"Deposit paid","sk.n.in.s":"by the tenant, in pesos, dollars, card or wallet","sk.n.conv":"Converted to tUSD","sk.n.conv.s":"digital dollar, same amount","sk.n.keep":"Held on Cardano","sk.n.keep.s":"nobody moves it outside the rules","sk.n.cost":"Costs, 10%","sk.n.cost.s":"charged once per lease year","sk.n.back":"Back to the tenant","sk.n.back.s":"at the end, in their currency","sk.n.own":"The owner collects","sk.n.own.s":"once, in their currency","sk.note":"Percentages of the same deposit in both cases. The 10% cost and its split are an assumption, not an approved fee.","sk.table":"See the numbers","sk.col.de":"From","sk.col.a":"To","sk.col.m":"Share",
+"sk.c.t":"What the costs are for","sk.c.when":"Costs are 10% of the deposit: charged when it is set up and again at each yearly renewal. What is held is never touched. The split among items is an example, not an approved fee.","sk.c1":"Platform","sk.c1.d":"the app, month-by-month payment tracking, and due-date and missed-payment alerts.","sk.c2":"Agency","sk.c2.d":"drafting the lease, setting it up and following it to the end.","sk.c3":"Verification","sk.c3.d":"confirming who the parties are and that the lease details are correct.","sk.c4":"Cardano network","sk.c4.d":"the fees for each operation recorded on the chain.","sk.c5":"Conversion","sk.c5.d":"turning pesos or dollars into a digital dollar on the way in, and into the chosen currency on the way out.","sk.c.note":"Example: the 10% and how it is split among these items are not final; this is not an approved fee.",
+"sk.c1.s":"app, tracking and alerts","sk.c2.s":"drafting and following the lease","sk.c3.s":"identity and lease details","sk.c5.s":"to digital dollar and back","sk.c4.s":"chain fees","sk.c.ej":"Costs, 10% · example split",
+"sk.t.h":"Traditional guarantee","sk.t.big":"0% comes back","sk.o.h":"Guarantee on Cardano","sk.o.big":"90% comes back","sk.n.pago":"What is paid","sk.n.pago.s":"by the tenant","sk.n.emp":"The company keeps it","sk.n.emp.s":"it's an expense","sk.n.zero":"Back to the tenant","sk.n.zero.s":"nothing, at the end","sk.n.back.s2":"held on Cardano","sk.n.cost.s2":"tap to see the breakdown","sk.hint":"Tap any part of the diagrams.","sk.d.tin":"The tenant pays a guarantee company to back them before the landlord.","sk.d.emp":"The company keeps everything that was paid. It's the price of the service, like insurance: it isn't returned even if the lease is honored.","sk.d.zero":"When the lease ends, the tenant gets back nothing of what they paid.","sk.d.oin":"The tenant deposits once, at signing, with pesos, dollars, card or wallet. It is converted to a digital dollar without changing the amount.","sk.d.back":"90% stays in a smart contract on Cardano that nobody can move outside the rules. If the lease is honored, it goes back to the tenant at the end, in the currency they choose. If two months in a row are missed, the landlord collects it.","sk.d.cost":"The 10% pays for the service. Charged at setup and at each yearly renewal; what is held is never touched. Example split, not an approved fee.",
+"sk.paid":"The tenant deposits 100%","sk.n.costo":"Costs","brand":"Guarantee","brand.on":"on Cardano","sim.rent.help":"Type the amount or move the slider.","sim.dur":"Duration","sim.pay":"How the monthly rent is paid","sim.pay.help":"You can change it later.","sim.p.ars":"Pesos","sim.p.usd":"Dollars","sim.p.tarjeta":"Card","sim.p.cripto":"Wallet","out.dur":"Lease length","out.g2":"You put in once (3 months of rent)","out.c2":"Costs, 10% (assumption)","out.b2":"Back to you at the end","out.m":"Each month you pay","out.cov2":"Covers {n} months of rent. No yield. Costs are deducted, not added.","out.h.g":"Your guarantee","out.h.a":"Your rent","sk.n.mid":"Your money","sk.d.mid":"What the tenant puts in as a guarantee. On the left, what happens with a traditional guarantee; on the right, with the guarantee on Cardano.","faq.title":"Frequently asked questions",
+"faq.q1":"How much does the tenant get back?","faq.a1":"The locked balance: the deposit minus costs. In the example, 2.7 of the 3 months of rent deposited (90%). We don't promise any yield.",
+"faq.q2":"Does it replace the deposit?","faq.a2":"No. The deposit you give the landlord stays separate. This replaces the commercial rental guarantee.",
+"faq.q7":"What is a smart contract?",
+"faq.a7":"It's an agreement written as a program that carries itself out. The rules (when the money comes back and when it's released to the landlord) are fixed from day one, and nobody can change them later: not the landlord, not the tenant, not us. Think of a box that only opens if what was agreed actually happens.<span class=\"tec\"><b>Technical detail:</b> The contract is written in Aiken and runs on the Cardano network. Releasing the balance to the landlord requires signatures from 2 of 3 independent verifiers. If nobody claims before the end date, the money goes back to whoever deposited it on its own.</span>",
+"faq.q8":"What is the money held in?",
+"faq.a8":"In a stablecoin: a digital currency worth the same as one dollar. That way the locked balance doesn't rise or fall with crypto prices and keeps its dollar value until the end. The tenant doesn't need to handle it: they can pay in pesos or dollars, and the conversion happens when depositing and when paying back.<span class=\"tec\"><b>Technical detail:</b> The prototype uses a test stablecoin (tUSD) on the preprod test network, and the conversion is simulated. A real stablecoin carries its own risks, such as those of its issuer and its liquidity.</span>",
+"faq.q3":"What if rent is one month late?","faq.a3":"One unpaid month doesn't let the landlord collect the guarantee. It takes two consecutive months, verified.",
+"faq.q4":"What if the lease is longer than a year?","faq.a4":"The guarantee renews once a year. If nothing changes, the costs are paid again (10%, 0.3 months of rent in the example) and the balance stays locked. If something changes, it's recalculated and both parties are asked to agree.",
+"faq.q5":"Can it be used with real money today?","faq.a5":"Not yet. It's a prototype on the Cardano test network, with test amounts.",
+"faq.q6":"Is crypto knowledge needed?","faq.a6":"No. You pay with what you already use, a transfer or a card, and the conversion happens on its own. A wallet is optional.",
+"ruta.title":"What can be tried today","ruta.lead":"What the contract already does on Cardano's test network, and everything that can be explored in the demo with sample data.","ruta.hoy":"On the Cardano test network","ruta.sim":"Works in the demo · sample data","ruta.prox":"Next step","ruta.h1":"The deposit is locked by a contract on Cardano: nobody can move it outside the rules.","ruta.h2":"If nobody claims in time, the money goes back to the depositor on its own.","ruta.h3":"To collect, the owner needs signatures from 2 of 3 independent verifiers.","ruta.h4":"With both parties signing, it can be closed by mutual agreement.","ruta.h5":"A pause switch stops any payout if something goes wrong.","ruta.s1":"Paying in local currency and the currency conversion.","ruta.s2":"Identity verification.","ruta.s3":"Checking the two unpaid months: in the demo the verifiers do it.","ruta.s4":"The 10% costs and their breakdown.","ruta.p1":"Monthly payments recorded month by month, each with its receipt.","ruta.p2":"Two consecutive unpaid months unlock payout of the full balance.","ruta.p3":"Disputing a claim.","ruta.p4":"Yearly renewal without withdrawing and depositing again.","ruta.p5":"Dashboard for real estate agencies and a good-tenant record.","warn.title":"Before you go on",
+"warn.1":"Hackathon prototype. Not a licensed financial product or an insurer.","warn.2":"Runs on the Cardano test network (preprod), with test amounts.","warn.3":"Currency conversion, identity and non-payment verification are simulated.","warn.4":"The 10% costs are an assumption, not an approved fee.","warn.5":"The stablecoin holding the balance has its own risks (issuer and liquidity).",
+"close.title":"The next guarantee, coming back.",
+"foot.slogan":"Smart contract, peace of mind.",
+"foot.tagline":"On the outside, a regular lease. On the inside, a guarantee that can't be broken.",
+"foot.1":"Prototype by RidiaDevs for the Cardano DevX Hackathon 2026. Runs on the test network only; no real money.","foot.2":"Cardano™ is a trademark of the Cardano Foundation. This project is independent and not endorsed by it.","foot.3":"Photos: Unsplash."
+},
+pt:{
+"doc.title":"Garantia na Cardano · uma garantia de aluguel que pode ser recuperada",
+"lang.label":"Idioma",
+"nav.how":"Como funciona","nav.rules":"Regras","nav.owners":"Proprietários","nav.faq":"Perguntas","nav.enter":"Entrar",
+"hero.title":"Uma garantia de aluguel <span>que pode ser recuperada.</span>",
+"hero.sub":"<span class=\"ben\"><b>Para quem aluga:</b> no fim do contrato, recupera 90 % do que colocou.</span><span class=\"ben\"><b>Para o proprietário:</b> se o aluguel ficar dois meses seguidos sem pagar, recebe todo o saldo bloqueado, com regras que qualquer um pode conferir na Cardano.</span>",
+"cta.simulate":"Simule uma garantia","cta.owner":"Sou proprietário","cta.agency":"Sou imobiliária",
+"alt.hero":"Mulher jovem usando o celular no sofá de casa",
+"float.big":"2,7 meses de aluguel","how.big":"90 %","pay.m1.h":"Cada pagamento, registrado","pay.m1.p":"Registro e acompanhamento automáticos no contrato inteligente. O pagamento fica protegido: ninguém pode dizer que não foi pago.","float.label":"Garantia · Apto 4B","float.back":"Volta 90 % ↩","float.line":"dos 3 meses de aluguel depositados, no fim do contrato.","float.split":"10 % custos · 90 % volta para quem aluga",
+"prob.title":"Hoje a garantia de aluguel é paga e não volta.",
+"prob.text":"E se soma ao depósito deixado com o proprietário. Aqui, ao contrário, a maior parte do que se coloca fica guardada e volta para quem aluga no final.",
+"prob.trad.h":"Garantia tradicional","prob.trad.p":"Conforme as condições, pode cobrir mais do que o seu preço.",
+"prob.ours.h":"Garantia na Cardano","prob.trad.big":"Volta 0 %","prob.trad.lbl":"É uma despesa","prob.ours.big":"Volta 90 %","prob.ours.lbl":"No final voltam 2,7 dos 3 meses de aluguel depositados","prob.ours.p":"A ideia é que não custe mais do que uma tradicional. Cobre até o saldo bloqueado, não mais.",
+"prob.dep":"Isto substitui a garantia, que cobre a falta de pagamento do aluguel. O depósito continua à parte, como sempre, para os danos.",
+"sim.title":"Simule uma garantia.","sim.text":"Os mesmos dados que você vai preencher no app. São premissas de exemplo, não uma cotação.",
+"sim.rent":"Valor do aluguel por mês","sim.months":"Garantia de","sim.years":"Prazo",
+"sim.comp":"Uma garantia tradicional pelo mesmo prazo custa","sim.comp.help":"Informe a cotação de uma garantia tradicional, se houver. Sem cotação não comparamos: não inventamos preços de outros.",
+"m.one":"{n} mês","m.other":"{n} meses","y.one":"{n} ano","y.other":"{n} anos",
+"out.g":"Depósito inicial","out.c":"Custos (10%)","balance.locked":"Saldo bloqueado","out.cov":"Cobertura máxima","out.covunit":"{n} meses de aluguel",
+"coverage.limit":"Cobertura limitada ao saldo disponível",
+"out.renew":"Renovação anual, se nada mudar","out.net":"Custo final em {y}","out.save":"Diferença com a tradicional",
+"out.less":"{p} a menos","out.more":"Sai mais caro","out.nocmp":"Coloque uma cotação para comparar",
+"sim.note":"Premissas: garantia de 3 meses de aluguel e custos de 10 %, sem rendimentos. Em pesos e cartão, cotação de exemplo de 1.450 por dólar. Valores de exemplo, não tarifas aprovadas.",
+"how.title":"Como funciona","how.sub":"Um círculo: o dinheiro entra, cobre o proprietário enquanto dura o aluguel e volta.",
+"s1.n":"Passo 1","s1.h":"A garantia é depositada","s1.p":"Pelo celular ou computador. O proprietário vê que está lá antes de entregar a chave.",
+"s2.n":"Passo 2","s2.h":"O aluguel é pago","s2.p":"Cada mês fica registrado e o contrato inteligente acompanha sozinho.",
+"s3.n":"Passo 3","s3.h":"O contrato termina","s3.p":"Se foi cumprido, o contrato libera o saldo para quem aluga.",
+"how.back":"e volta 90 % do dinheiro","how.center":"do depositado volta","how.center.long":"2,7 dos 3 meses de aluguel, no exemplo",
+"alt.s1":"Mulher jovem com o celular no sofá","alt.s2":"Sala de um apartamento iluminado","alt.s3":"Casal jovem sentado entre caixas de mudança",
+"rules.title":"A garantia é liberada a favor do proprietário <span>só se faltarem dois meses seguidos</span> de aluguel.",
+"rules.text":"Por exemplo, abril e maio:",
+"rules.ok.h":"Se você pagou tudo","rules.ok.p":"voltam para você no fim do contrato.",
+"rules.no.h":"Se houver dois meses seguidos sem pagar","rules.no.p":"vão para o proprietário, depois de uma revisão.",
+"rules.l1":"Um mês sem pagar não basta.","rules.l2":"Dois meses sem pagar que não são seguidos não bastam.","rules.l3":"Se as provas faltam ou se contradizem, nada é executado até resolver.","rules.l4":"A garantia é paga uma única vez: sem pagamentos parciais nem cobrança dupla.","rules.l5":"Uma falha do provedor de pagamentos não conta como inadimplência.","rules.l6":"Com uma disputa aberta, o dinheiro não é liberado por vencimento.",
+"rules.c1.h":"O proprietário recebe todo o saldo, 2,7 meses de aluguel, uma única vez.","rules.c1.p":"Abril e maio ficaram sem pagar. O proprietário recebe todo o saldo guardado, uma única vez.","rules.c2.h":"O proprietário não recebe","rules.c2.p":"Não recebe se faltar um só mês.","rules.c3.h":"O proprietário não recebe","rules.c3.p":"Não recebe se os meses não forem seguidos.","rules.leg.ok":"pago","rules.leg.no":"sem pagar","rules.paid":"Se todo o contrato for pago em dia, o saldo guardado, 2,7 meses de aluguel, volta para quem aluga no final.","m.1":"Jan","m.2":"Fev","m.3":"Mar","m.4":"Abr","m.5":"Mai","m.6":"Jun","rules.cap":"<b>A cobertura é limitada ao saldo bloqueado.</b> No exemplo são 2,7 meses de aluguel: suficientes para os 2 meses sem pagar que liberam o pagamento. Quem aluga recupera 90 % se cumprir, e o proprietário fica coberto se não.",
+"pay.title":"Acompanhamento mês a mês.","pay.text":"A garantia vem com o acompanhamento de cada pagamento do aluguel. Quem aluga e o proprietário veem o mesmo: o que está pago e o que não está.",
+"pay.1.h":"Você paga","pay.1.p":"Com o que quiser: reais, dólares, cartão ou sua carteira.","pay.2.h":"Passa pela Cardano","pay.2.p":"A conversão é feita sozinha, nos bastidores. Fica registrado com o contrato e o mês que paga.","pay.3.h":"O proprietário recebe","pay.3.p":"No que escolher: reais ou dólares na conta, ou na carteira.",
+"pay.fee":"Quem aluga paga com o que quiser e o proprietário recebe no que escolher: a conversão é feita sozinha. Se houver custos de terceiros, aparecem antes de pagar.",
+"pay.sim":"Neste protótipo, a conversão de moeda é simulada.",
+"pay.cal.h":"O que as duas partes veem","pay.cal.sub":"Exemplo de acompanhamento.",
+"payment.pending":"Pagamento pendente","payment.confirmed":"Pagamento confirmado na Cardano","payment.delivered":"Entregue ao proprietário",
+"owner.title":"Você aluga seu apartamento?","owner.p":"A garantia está depositada antes de entregar a chave, e você vê cada pagamento do aluguel com o comprovante.",
+"owner.l1":"Você vê o depósito antes de assinar","owner.l2":"Todo mês, o comprovante do pagamento","owner.l3":"Com dois meses seguidos sem pagar, você recebe o saldo",
+"owner.limit":"A cobertura vai até o saldo bloqueado, não mais.","alt.owner":"Homem jovem falando ao telefone com o notebook no sofá",
+"agency.h":"Você é imobiliária?","agency.p":"Ofereça a garantia aos seus inquilinos e acompanhe cada contrato em um painel. Você não tem poder sobre os fundos: ninguém os move fora das regras.",
+"cardano.title":"Por que na Cardano","cardano.dates":"O contrato tem data de início e de fim. Não retemos o dinheiro nem cobramos a mais: protegemos enquanto dura e, no final, ele vai para quem tem direito. Se ninguém reclamar a tempo, volta sozinho para quem aluga.","cardano.text":"Nem o proprietário nem nós podemos mexer no dinheiro fora das regras, e ninguém pode inventar um atraso: cada pagamento fica registrado e o contrato só libera o saldo se a regra for cumprida.",
+"cardano.honest":"Nem tudo está na blockchain: a conversão de moeda, a identidade e quem comprova a inadimplência são serviços externos, e mostramos isso.",
+"cardano.r1.h":"O contrato","cardano.r1.p":"Seu endereço na rede de testes da Cardano (preprod).","cardano.r2.h":"O código","cardano.r2.p":"Aberto, com testes automáticos.","cardano.r3.h":"As movimentações","cardano.r3.p":"Cada uma com o comprovante em um explorador público.","cardano.see":"Ver","cardano.example":"Exemplo",
+"sk.title":"Sua garantia vai para onde?","sk.sub":"A mesma garantia, dois caminhos. A largura de cada faixa é a parte que vai por ali. Toque numa parte para ver o detalhe.","sk.opt.ok":"Se o contrato for cumprido","sk.opt.no":"Se faltarem dois meses seguidos","sk.n.in":"Garantia depositada","sk.n.in.s":"por quem aluga, em pesos, dólares, cartão ou carteira","sk.n.conv":"Convertido em tUSD","sk.n.conv.s":"dólar digital, mesmo valor","sk.n.keep":"Guardado na Cardano","sk.n.keep.s":"ninguém move fora das regras","sk.n.cost":"Custos, 10 %","sk.n.cost.s":"cobrados uma vez por ano de contrato","sk.n.back":"Volta para quem aluga","sk.n.back.s":"no fim, na moeda dele","sk.n.own":"O proprietário recebe","sk.n.own.s":"uma única vez, na moeda dele","sk.note":"Porcentagens sobre a mesma garantia nos dois casos. Os 10 % de custos e sua divisão são uma hipótese, não uma tarifa aprovada.","sk.table":"Ver os números","sk.col.de":"De","sk.col.a":"Para","sk.col.m":"Parte",
+"sk.c.t":"Para que servem os custos","sk.c.when":"Os custos são 10 % da garantia: cobrados ao criá-la e de novo a cada renovação anual. O valor guardado não é tocado. A divisão entre itens é um exemplo, não uma tarifa aprovada.","sk.c1":"Plataforma","sk.c1.d":"o app, o acompanhamento mês a mês dos pagamentos e os avisos de vencimento e atraso.","sk.c2":"Imobiliária","sk.c2.d":"montar o contrato, cadastrá-lo e acompanhá-lo até o fim.","sk.c3":"Verificação","sk.c3.d":"confirmar quem são as partes e que os dados do contrato estão corretos.","sk.c4":"Rede Cardano","sk.c4.d":"as taxas de cada operação registrada na rede.","sk.c5":"Conversão","sk.c5.d":"converter pesos ou dólares em dólar digital na entrada, e na moeda escolhida na saída.","sk.c.note":"Exemplo: os 10 % e sua divisão entre esses itens ainda não estão definidos; não é uma tarifa aprovada.",
+"sk.c1.s":"app, acompanhamento e avisos","sk.c2.s":"montar e acompanhar o contrato","sk.c3.s":"identidade e dados do contrato","sk.c5.s":"para dólar digital e de volta","sk.c4.s":"taxas da rede","sk.c.ej":"Custos, 10 % · divisão de exemplo",
+"sk.t.h":"Garantia tradicional","sk.t.big":"Volta 0 %","sk.o.h":"Garantia na Cardano","sk.o.big":"Volta 90 %","sk.n.pago":"O que se paga","sk.n.pago.s":"por quem aluga","sk.n.emp":"A empresa fica com ela","sk.n.emp.s":"é um gasto","sk.n.zero":"Volta para quem aluga","sk.n.zero.s":"nada, no fim","sk.n.back.s2":"guardado na Cardano","sk.n.cost.s2":"toque para ver a divisão","sk.hint":"Toque em qualquer parte dos diagramas.","sk.d.tin":"Quem aluga paga uma empresa de garantias para respaldá-lo perante o proprietário.","sk.d.emp":"A empresa fica com tudo o que foi pago. É o preço do serviço, como um seguro: não é devolvido mesmo que o contrato seja cumprido.","sk.d.zero":"Ao fim do contrato, quem aluga não recupera nada do que pagou.","sk.d.oin":"Quem aluga deposita uma única vez, na assinatura, com pesos, dólares, cartão ou carteira. É convertido em dólar digital sem mudar o valor.","sk.d.back":"90 % fica guardado num contrato inteligente na Cardano, que ninguém pode mover fora das regras. Se o contrato for cumprido, volta para quem aluga no fim, na moeda que escolher. Se faltarem dois meses seguidos, o proprietário recebe.","sk.d.cost":"Os 10 % pagam o serviço. Cobrados na criação e a cada renovação anual; o valor guardado não é tocado. Divisão de exemplo, não tarifa aprovada.",
+"sk.paid":"Quem aluga deposita 100 %","sk.n.costo":"Custos","brand":"Garantia","brand.on":"na Cardano","sim.rent.help":"Digite o valor ou mova a barra.","sim.dur":"Duração","sim.pay":"Forma de pagamento da mensalidade","sim.pay.help":"Você pode mudar depois.","sim.p.ars":"Pesos","sim.p.usd":"Dólares","sim.p.tarjeta":"Cartão","sim.p.cripto":"Carteira","out.dur":"Duração do contrato","out.g2":"Você deposita uma vez (3 meses de aluguel)","out.c2":"Custos, 10 % (hipótese)","out.b2":"Volta para você no fim","out.m":"Por mês você paga","out.cov2":"Cobre {n} meses de aluguel. Sem rendimentos. Os custos são descontados, não somados.","out.h.g":"Sua garantia","out.h.a":"Seu aluguel","sk.n.mid":"Seu dinheiro","sk.d.mid":"O que quem aluga coloca como garantia. À esquerda, o que acontece com uma garantia tradicional; à direita, com a garantia na Cardano.","faq.title":"Perguntas frequentes",
+"faq.q1":"Quanto recupera quem aluga?","faq.a1":"O saldo bloqueado: o depositado menos os custos. No exemplo, 2,7 dos 3 meses de aluguel depositados (90 %). Não prometemos rendimentos.",
+"faq.q2":"Substitui o depósito?","faq.a2":"Não. O depósito que você dá ao proprietário continua à parte. Isto substitui a garantia comercial.",
+"faq.q7":"O que é um contrato inteligente?",
+"faq.a7":"É um acordo escrito como um programa que se cumpre sozinho. As regras (quando o dinheiro volta e quando é liberado a favor do proprietário) ficam fixas desde o primeiro dia, e ninguém pode mudá-las depois: nem o proprietário, nem quem aluga, nem nós. É como uma caixa que só abre se acontecer o que foi combinado.<span class=\"tec\"><b>Detalhe técnico:</b> O contrato é escrito em Aiken e roda na rede Cardano. Para liberar o saldo a favor do proprietário são necessárias as assinaturas de 2 de 3 verificadores independentes. Se ninguém reclamar antes da data de fim, o dinheiro volta sozinho para quem o depositou.</span>",
+"faq.q8":"Em que o dinheiro fica guardado?",
+"faq.a8":"Em uma stablecoin: uma moeda digital que vale o mesmo que um dólar. Assim o saldo guardado não sobe nem desce com o preço das criptomoedas e mantém seu valor em dólares até o fim. Quem aluga não precisa lidar com ela: pode pagar em reais ou dólares, e a conversão é feita ao depositar e ao devolver.<span class=\"tec\"><b>Detalhe técnico:</b> No protótipo é usada uma stablecoin de teste (tUSD) na rede de teste preprod, e a conversão é simulada. Uma stablecoin real tem riscos próprios, como os do emissor e da liquidez.</span>",
+"faq.q3":"E se o aluguel atrasar um mês?","faq.a3":"Um mês sem pagar não permite ao proprietário receber a garantia. São precisos dois meses seguidos, comprovados.",
+"faq.q4":"E se o contrato durar mais de um ano?","faq.a4":"A garantia é renovada uma vez por ano. Se nada mudar, os custos são pagos de novo (10 %, 0,3 mês de aluguel no exemplo) e o saldo continua bloqueado. Se algo mudar, recalculamos e pedimos a concordância das partes.",
+"faq.q5":"Dá para usar hoje com dinheiro real?","faq.a5":"Ainda não. É um protótipo na rede de testes da Cardano, com valores de teste.",
+"faq.q6":"Precisa entender de cripto?","faq.a6":"Não. Você paga com o que já usa, transferência ou cartão, e a conversão é feita sozinha. A carteira é opcional.",
+"ruta.title":"O que dá para testar hoje","ruta.lead":"O que o contrato já faz na rede de teste da Cardano, e tudo o que dá para percorrer na demo com dados de exemplo.","ruta.hoy":"Na rede de testes da Cardano","ruta.sim":"Funciona na demo · dados de exemplo","ruta.prox":"Próximo passo","ruta.h1":"O depósito fica bloqueado por um contrato na Cardano: ninguém o move fora das regras.","ruta.h2":"Se ninguém reclamar a tempo, o dinheiro volta sozinho para quem depositou.","ruta.h3":"Para receber, o proprietário precisa da assinatura de 2 de 3 verificadores independentes.","ruta.h4":"Com a assinatura das duas partes, pode ser encerrado de comum acordo.","ruta.h5":"Um interruptor de pausa trava qualquer pagamento diante de um problema.","ruta.s1":"Pagar em moeda local e a conversão de moeda.","ruta.s2":"A verificação de identidade.","ruta.s3":"Comprovar os dois meses sem pagamento: na demo, os verificadores fazem isso.","ruta.s4":"Os custos de 10% e o detalhamento.","ruta.p1":"Pagamentos mensais registrados mês a mês, com comprovante.","ruta.p2":"Dois meses seguidos sem pagamento liberam o saldo inteiro.","ruta.p3":"Contestar uma reclamação.","ruta.p4":"Renovação anual sem sacar e depositar de novo.","ruta.p5":"Painel para imobiliárias e histórico de bom inquilino.","warn.title":"Antes de continuar",
+"warn.1":"Protótipo de hackathon. Não é um produto financeiro autorizado nem uma seguradora.","warn.2":"Funciona na rede de testes da Cardano (preprod), com valores de teste.","warn.3":"A conversão de moeda, a identidade e a comprovação de inadimplência são simuladas.","warn.4":"Os custos de 10% são uma hipótese, não uma tarifa aprovada.","warn.5":"A stablecoin que guarda o saldo tem riscos próprios (emissor e liquidez).",
+"close.title":"A próxima garantia, de volta.",
+"foot.slogan":"Contrato inteligente para sua tranquilidade.",
+"foot.tagline":"Por fora, um aluguel comum. Por dentro, uma garantia que não pode ser quebrada.",
+"foot.1":"Protótipo da RidiaDevs para o Cardano DevX Hackathon 2026. Funciona só na rede de testes; não usa dinheiro real.","foot.2":"Cardano™ é uma marca da Cardano Foundation. Este projeto é independente e não tem o apoio dela.","foot.3":"Fotos: Unsplash."
+}};
+const LOC={es:"es-AR",en:"en-US",pt:"pt-BR"};
+const EJ={alq:750,g:2250,c:225,b:2025};   /* ejemplo fijo de la especificación */
+let L=localStorage.getItem("garantia.lang");
+/* idioma del navegador o del sistema: recorre la lista de preferencias y toma el primero que tengamos */
+function detectarIdioma(lista){for(const x of lista){const c=String(x||"").toLowerCase().slice(0,2);if(I18N[c])return c}return "es"}
+if(!I18N[L])L=detectarIdioma(navigator.languages&&navigator.languages.length?navigator.languages:[navigator.language]);
+const t=k=>I18N[L][k]??I18N.es[k]??k;
+const usd=n=>new Intl.NumberFormat(LOC[L],{style:"currency",currency:"USD",currencyDisplay:"code",minimumFractionDigits:0,maximumFractionDigits:0}).format(n);
+const num1=n=>new Intl.NumberFormat(LOC[L],{maximumFractionDigits:1}).format(n);
+const pct=n=>new Intl.NumberFormat(LOC[L],{style:"percent",maximumFractionDigits:0}).format(n);
+const fill=(s,v)=>s.replace(/\{(\w+)\}/g,(m,k)=>v[k]??m);
+const plural=(base,n)=>fill(t(base+"."+(new Intl.PluralRules(LOC[L]).select(n)==="one"?"one":"other")),{n:num1(n)});
+const ej=()=>({g:usd(EJ.g),c:usd(EJ.c),b:usd(EJ.b),alq:usd(EJ.alq)});
+
+const st={alq:750,d:12,p:"ars"};
+const PAGOS=["ars","usd","tarjeta","cripto"];
+function chips(){
+  chD.innerHTML=[12,24,36].map(n=>`<button type="button" data-d="${n}" aria-pressed="${n===st.d}">${plural("m",n)}</button>`).join("");
+  chP.innerHTML=PAGOS.map(x=>`<button type="button" data-p="${x}" aria-pressed="${x===st.p}">${t("sim.p."+x)}</button>`).join("");
+}
+function calc(){
+  const a=st.alq, G=a*3, C=G*0.10, B=G-C;
+  if(document.activeElement!==alq) alq.value=new Intl.NumberFormat(LOC[L]).format(a);
+  rango.value=Math.min(3000,Math.max(200,a));
+  oD.textContent=plural("m",st.d);
+  oG.textContent=usd(G); oC.textContent="− "+usd(C); oB.textContent=usd(B);
+  bc.style.width=(G?C/G*100:0)+"%"; bb.style.width=(G?B/G*100:0)+"%";
+  const nf=new Intl.NumberFormat(LOC[L]);
+  oM.textContent=st.p==="usd"?usd(a):st.p==="cripto"?nf.format(a)+" tUSD":"ARS "+nf.format(a*1450);
+  oCov.textContent=fill(t("out.cov2"),{n:a?num1(B/a):"–"});
+}
+/* Dos Sankey en paralelo, misma escala: garantía tradicional contra garantía en Cardano */
+let skSel=null;
+const SKC={dep:"#6E7571",vuelve:"#4C9A6A",costo:"#A86A00",emp:"#C0392B"};
+let skAnim=true;
+const SK_CO=[["c1",.4],["c2",.2],["c3",.2],["c5",.16],["c4",.04]];
+function sankey(){
+  const k=300/EJ.g, y0=60, H=EJ.g*k, hB=EJ.b*k, hC=EJ.c*k, gap=26, w=14, XM=543, XL=250, XR=836;
+  const banda=(x1,ya,yb,x2,yc,yd)=>{const m=(x1+x2)/2;return `M${x1},${ya} C${m},${ya} ${m},${yc} ${x2},${yc} L${x2},${yd} C${m},${yd} ${m},${yb} ${x1},${yb} Z`};
+  const op=key=>skSel==null?.35:skSel===key?.6:.15;
+  const b=(key,d,c)=>`<path class="banda ${key==="emp"?"a-l":"a-r"}" style="transform-origin:${key==="emp"?XM:XM+w}px 0" data-k="${key}" tabindex="0" role="button" aria-label="${t(DETK[key].n)}" d="${d}" fill="${c}" fill-opacity="${op(key)}"/>`;
+  const r=(key,x,y,h,c)=>`<rect class="${key==="mid"?"":"a-n"}" data-k="${key}" x="${x}" y="${y}" width="${w}" height="${h}" rx="4" fill="${c}"/>`;
+  const lbl=(key,x,y,anchor,nom,mon,sub)=>`<g data-k="${key}"><text x="${x}" y="${y-30}" text-anchor="${anchor}" class="mon">${mon}</text><text x="${x}" y="${y}" text-anchor="${anchor}"><tspan class="nom">${nom}</tspan><tspan class="sub" x="${x}" dy="25">${sub}</tspan></text></g>`;
+  const yC=y0+hB+gap, U=document.getElementById("skU");
+  U.innerHTML=
+    b("emp",banda(XL+w,y0,y0+H,XM,y0,y0+H),SKC.emp)+
+    b("back",banda(XM+w,y0,y0+hB,XR,y0,y0+hB),SKC.vuelve)+b("cost",banda(XM+w,y0+hB,y0+H,XR,yC,yC+hC),SKC.costo)+
+    r("emp",XL,y0,H,SKC.emp)+r("mid",XM,y0,H,SKC.dep)+r("back",XR,y0,hB,SKC.vuelve)+r("cost",XR,yC,hC,SKC.costo)+
+    `<g data-k="mid"><text x="${XM+w/2}" y="${y0-30}" text-anchor="middle" class="nom">${t("sk.n.mid")}</text><text x="${XM+w/2}" y="${y0-8}" text-anchor="middle" class="sub">100 %</text></g>`+
+    lbl("emp",XL-14,y0+H/2+6,"end",t("sk.n.emp"),"100 %",t("sk.n.emp.s"))+
+    lbl("back",XR+w+14,y0+hB/2+6,"start",t("sk.n.back"),"90 %",t("sk.n.back.s2"))+
+    lbl("cost",XR+w+14,yC+hC/2+16,"start",t("sk.n.costo"),"10 %",t("sk.n.cost.s2"));
+  U.setAttribute("aria-label",`${t("sk.n.mid")}. ${t("sk.t.h")}: ${t("sk.n.emp")} 100 %, ${t("sk.t.big")}. ${t("sk.o.h")}: ${t("sk.n.back")} 90 %, ${t("sk.n.costo")} 10 %.`);
+  U.querySelectorAll("[data-k]").forEach(el=>{
+    el.addEventListener("click",()=>{skSel=skSel===el.dataset.k?null:el.dataset.k;sankey()});
+    el.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();skSel=skSel===el.dataset.k?null:el.dataset.k;sankey();document.querySelector(`#skU .banda[data-k="${el.dataset.k}"]`)?.focus()}})});
+  detalle();
+  const filas=[[t("sk.t.h"),t("sk.n.emp"),"100 %"],[t("sk.t.h"),t("sk.n.zero"),"0 %"],[t("sk.o.h"),t("sk.n.back"),"90 %"],[t("sk.o.h"),t("sk.n.costo"),"10 %"],...SK_CO.map(([c,f])=>[t("sk.o.h"),t("sk.n.costo")+" · "+t("sk."+c),pcF(f*10)])];
+  document.getElementById("skTab").innerHTML=`<tr><th></th><th>${t("sk.col.a")}</th><th>${t("sk.col.m")}</th></tr>`+filas.map(f=>`<tr><td>${f[0]}</td><td>${f[1]}</td><td>${f[2]}</td></tr>`).join("");
+}
+const pcF=n=>new Intl.NumberFormat(LOC[L],{maximumFractionDigits:1}).format(n)+" %";
+const DETK={mid:{n:"sk.n.mid",m:"100 %",d:"sk.d.mid"},tin:{n:"sk.n.pago",m:"100 %",d:"sk.d.tin"},emp:{n:"sk.n.emp",m:"100 %",d:"sk.d.emp"},
+  oin:{n:"sk.n.pago",m:"100 %",d:"sk.d.oin"},back:{n:"sk.n.back",m:"90 %",d:"sk.d.back"},cost:{n:"sk.n.costo",m:"10 %",d:"sk.d.cost"}};
+function detalle(){
+  const box=document.getElementById("skDet");
+  if(!skSel||!DETK[skSel]){box.innerHTML="";box.hidden=true;return}
+  box.hidden=false;
+  const D=DETK[skSel];
+  const lado=skSel==="mid"?"":["tin","emp"].includes(skSel)?t("sk.t.h"):t("sk.o.h");
+  let h=`<div class="sk-cab"><span class="pista">${lado}</span></div><div class="sk-cab"><h3>${t(D.n)}</h3><span class="m">${D.m}</span></div><p>${t(D.d)}</p>`;
+  if(skSel==="cost"){const max=Math.max(...SK_CO.map(c=>c[1]));
+    h+=`<ul class="sk-bars">`+SK_CO.map(([c,f])=>`<li><b>${t("sk."+c)}</b><span class="barra" style="width:${f/max*100}%"></span><span class="v">${pcF(f*10)}</span><span class="d">${t("sk."+c+".d")}</span></li>`).join("")+`</ul>`}
+  box.innerHTML=h;
+}
+(()=>{const fig=document.querySelector(".sk-uno1");if(!fig)return;
+  if(matchMedia("(prefers-reduced-motion: reduce)").matches||!("IntersectionObserver" in window))return;
+  fig.classList.add("sk-espera");
+  const io=new IntersectionObserver(es=>{if(es.some(e=>e.isIntersecting)){io.disconnect();fig.classList.remove("sk-espera");fig.classList.add("sk-anim");setTimeout(()=>fig.classList.remove("sk-anim"),1800)}},{threshold:.35});
+  io.observe(fig)})();
+function aplicar(){
+  const v=ej();
+  document.documentElement.lang=LOC[L]; document.title=t("doc.title");
+  document.querySelectorAll("[data-i18n]").forEach(e=>e.textContent=fill(t(e.dataset.i18n),v));
+  document.querySelectorAll("[data-i18n-html]").forEach(e=>e.innerHTML=fill(t(e.dataset.i18nHtml),v));
+  document.querySelectorAll("[data-i18n-alt]").forEach(e=>e.alt=t(e.dataset.i18nAlt));
+  document.querySelectorAll("[data-i18n-aria]").forEach(e=>e.setAttribute("aria-label",t(e.dataset.i18nAria)));
+  document.querySelectorAll("[data-v]").forEach(e=>e.textContent=v[e.dataset.v]);
+  document.querySelectorAll("[data-mes]").forEach(e=>{const[y,m]=e.dataset.mes.split("-");const s=new Intl.DateTimeFormat(LOC[L],{month:"long",year:"numeric"}).format(new Date(+y,m-1,1));e.textContent=s.charAt(0).toUpperCase()+s.slice(1)});
+  document.querySelectorAll("[data-lang]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.lang===L));
+  chips(); calc(); sankey();
+}
+const dig=s=>parseInt(String(s).replace(/\D/g,""))||0;
+alq.oninput=()=>{st.alq=dig(alq.value);calc()};
+alq.onblur=calc;
+rango.oninput=()=>{st.alq=+rango.value;calc()};
+chD.onclick=e=>{const b=e.target.closest("[data-d]");if(b){st.d=+b.dataset.d;chips();calc()}};
+chP.onclick=e=>{const b=e.target.closest("[data-p]");if(b){st.p=b.dataset.p;chips();calc()}};
+document.querySelectorAll("[data-lang]").forEach(b=>b.onclick=()=>{L=b.dataset.lang;localStorage.setItem("garantia.lang",L);aplicar()});
+document.querySelectorAll('a[href="#"]').forEach(a=>a.addEventListener("click",e=>e.preventDefault()));
+aplicar();
+</script>
+<script>
+(()=>{const rd=document.querySelector(".rueda");if(!rd)return;
+if(!("IntersectionObserver" in window)){rd.classList.add("ver");return}
+const io=new IntersectionObserver(es=>{es.forEach(e=>{if(e.isIntersecting){rd.classList.add("ver");io.disconnect()}})},{threshold:.3});io.observe(rd)})();
+</script>
+</body>
 </html>
