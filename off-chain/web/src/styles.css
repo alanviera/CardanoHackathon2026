@@ -545,3 +545,5 @@ body { font-size: 17px; }
 .d-seguir { align-items: flex-end; }
 .d-seguir-btns { justify-content: flex-end; }
 .d-seguir .d-n { text-align: right; }
+.d-plazo-otro input[aria-invalid="true"] { border-color: var(--d-rojo); }
+.d-plazo-err { color: var(--d-rojo); font-weight: 700; font-size: 13px; margin-left: 4px; }

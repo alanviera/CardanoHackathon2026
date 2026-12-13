@@ -341,10 +341,18 @@ function Simular({ demo, set, next }: { demo: Demo; set: (d: Partial<Demo>) => v
                   inputMode="numeric"
                   aria-label="Meses de contrato"
                   value={otroTxt}
+                  maxLength={2}
+                  title="Entre 3 y 99 meses"
                   onChange={(e) => {
-                    const v = e.target.value.replace(/\D/g, "").slice(0, 3);
+                    const v = e.target.value.replace(/\D/g, "").slice(0, 2);
                     setOtroTxt(v);
-                    if (Number(v) > 0) set({ plazo: Number(v) });
+                    const n = Number(v);
+                    if (n >= 3 && n <= 99) set({ plazo: n });
+                  }}
+                  onBlur={() => {
+                    const n = Math.min(99, Math.max(3, Number(otroTxt) || plazo));
+                    setOtroTxt(String(n));
+                    set({ plazo: n });
                   }}
                 />
                 meses
