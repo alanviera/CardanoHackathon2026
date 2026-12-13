@@ -20,6 +20,7 @@ import {
   importAgreements,
 } from "./storage.js";
 import { availableWallets, connectWallet, type ConnectedWallet } from "./wallet.js";
+import { BrandKey, GuidedDemo, type ScreenId } from "./demo.js";
 
 const BLUEPRINT_OK = hasBundledBlueprint();
 
@@ -435,6 +436,9 @@ export default function App() {
   const [connected, setConnected] = useState<ConnectedWallet | null>(null);
   const [agreements, setAgreements] = useState<StoredAgreement[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
+  const [tab, setTab] = useState<"demo" | "chain">("demo");
+  const [screen, setScreen] = useState<ScreenId>("entrar");
+  const canSignReal = BLUEPRINT_OK && HAS_BLOCKFROST_KEY && !!connected;
 
   useEffect(() => setAgreements(loadAgreements()), []);
   const settings = useMemo(() => settingsStatus(), []);
@@ -467,11 +471,28 @@ export default function App() {
   }
 
   return (
-    <div className="shell">
-      <header>
-        <h1>Garantía contractual</h1>
-        <p className="muted">Depósito prefinanciado sobre Cardano · cáscara guiada (demo)</p>
+    <div className={tab === "demo" ? "d-app" : "shell"}>
+      <header className="d-top">
+        <a className="d-brand" href="#" onClick={(e) => { e.preventDefault(); setTab("demo"); setScreen("entrar"); }}>
+          <BrandKey size={26} /> Garantía <small>en Cardano</small>
+        </a>
+        <nav className="d-tabs" aria-label="Secciones">
+          <button className={tab === "demo" ? "on" : ""} onClick={() => setTab("demo")}>Demo</button>
+          <button className={tab === "chain" ? "on" : ""} onClick={() => setTab("chain")}>En la cadena (preprod)</button>
+        </nav>
       </header>
+
+      {tab === "demo" ? (
+        <GuidedDemo
+          screen={screen}
+          setScreen={setScreen}
+          connected={connected}
+          onConnect={setConnected}
+          goChain={() => setTab("chain")}
+          canSignReal={canSignReal}
+        />
+      ) : (
+      <>
 
       <NetworkBanner />
 
@@ -534,8 +555,11 @@ export default function App() {
         </>
       )}
 
-      <footer className="muted small">
-        Preprod · la app no custodia ni puede mover el principal · rampa fiat simulada.
+      </>
+      )}
+
+      <footer className="muted small d-foot">
+        Red de prueba Cardano (preprod) · la app no custodia ni puede mover el depósito · pagos en pesos, identidad y verificación de impagos con datos de ejemplo · Cardano™ es marca de Cardano Foundation; proyecto independiente.
       </footer>
     </div>
   );

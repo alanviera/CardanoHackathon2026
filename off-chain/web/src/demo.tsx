@@ -1,0 +1,672 @@
+// Guided demo screens (pitch flow). Everything here runs with sample data in
+// the browser; the real on-chain flows (wallet, fund, read state) live in the
+// "En la cadena" tab of App.tsx and are untouched.
+import { useEffect, useMemo, useRef, useState } from "react";
+
+import { availableWallets, connectWallet, type ConnectedWallet } from "./wallet.js";
+
+// ── Numbers of the example (Alan's spec 3) ───────────────────────────────────
+export const RENT = 750;
+const COST_RATE = 0.1;
+const MONTHS = ["Dic", "Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov"];
+const MONTHS_LONG = [
+  "diciembre", "enero", "febrero", "marzo", "abril", "mayo",
+  "junio", "julio", "agosto", "septiembre", "octubre", "noviembre",
+];
+
+const nf = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 0 });
+const nf1 = new Intl.NumberFormat("es-AR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const usd = (n: number) => nf.format(Math.round(n));
+
+const PHOTO = {
+  lucia: "https://images.unsplash.com/photo-1758273705867-c7d3d0eac839?w=400&q=70&fit=crop",
+  jorge: "https://images.unsplash.com/photo-1758598303701-e781c5cd30ce?w=400&q=70&fit=crop",
+  inmo: "https://images.unsplash.com/photo-1758598306263-1da3d660a056?w=400&q=70&fit=crop",
+};
+
+type MonthState = "ent" | "cad" | "pen" | "imp" | "fut";
+const MONTH_LABEL: Record<MonthState, string> = {
+  ent: "Entregado al dueño",
+  cad: "Confirmado en Cardano",
+  pen: "Pendiente",
+  imp: "Impago acreditado",
+  fut: "",
+};
+
+type Demo = {
+  months: MonthState[];
+  accepted: boolean;
+  funded: boolean;
+  closed: "" | "owner" | "tenant";
+};
+
+const START: Demo = {
+  months: ["ent", "ent", "ent", "ent", "cad", "pen", "fut", "fut", "fut", "fut", "fut", "fut"],
+  accepted: false,
+  funded: false,
+  closed: "",
+};
+const KEY = "garantia.demo.v1";
+function loadDemo(): Demo {
+  try {
+    const raw = localStorage.getItem(KEY);
+    return raw ? { ...START, ...(JSON.parse(raw) as Demo) } : START;
+  } catch {
+    return START;
+  }
+}
+
+export const SCREENS = [
+  { id: "entrar", n: 1, title: "Entrar", who: "Bienvenida" },
+  { id: "simular", n: 2, title: "Simulador", who: "Lucía" },
+  { id: "aceptar", n: 3, title: "Aceptación", who: "Jorge" },
+  { id: "financiar", n: 4, title: "Financiar", who: "Lucía" },
+  { id: "tablero", n: 5, title: "Tablero", who: "Lucía" },
+  { id: "pagos", n: 6, title: "Pagos", who: "Lucía" },
+  { id: "impago", n: 7, title: "Impago", who: "Cómo funciona" },
+  { id: "liquidar", n: 8, title: "Liquidación", who: "Jorge" },
+  { id: "vuelve", n: 9, title: "Vuelve el 90 %", who: "Lucía" },
+  { id: "inmo", n: 10, title: "Inmobiliaria", who: "Inmobiliaria Sur" },
+] as const;
+export type ScreenId = (typeof SCREENS)[number]["id"];
+
+// ── Small pieces ─────────────────────────────────────────────────────────────
+function Key({ size = 24 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true">
+      <g fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round">
+        <path d="M17.5 16A6.5 6.5 0 1 1 15.2 11" />
+        <polyline points="14.3,7.1 15.2,11 11.2,10.8" />
+        <path d="M17.5 16H29M25 16v4M28.5 16v3" />
+      </g>
+    </svg>
+  );
+}
+export { Key as BrandKey };
+
+function useCountUp(target: number, run: unknown) {
+  const [v, setV] = useState(target);
+  useEffect(() => {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setV(target);
+      return;
+    }
+    let raf = 0;
+    const t0 = performance.now();
+    const step = (t: number) => {
+      const p = Math.min(1, (t - t0) / 1200);
+      setV(target * (1 - Math.pow(1 - p, 3)));
+      if (p < 1) raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [target, run]);
+  return v;
+}
+
+function Confetti({ run }: { run: number }) {
+  const pieces = useMemo(
+    () =>
+      Array.from({ length: 46 }, (_, k) => ({
+        left: Math.random() * 100,
+        dx: Math.random() * 120 - 60,
+        r: Math.random() * 720,
+        dur: 1.6 + Math.random() * 1.4,
+        delay: Math.random() * 0.4,
+        c: ["#B4472A", "#F4D9B8", "#A86A00", "#111412", "#F7E3D9"][k % 5],
+      })),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [run],
+  );
+  if (!run) return null;
+  return (
+    <div className="d-confeti" aria-hidden="true" key={run}>
+      {pieces.map((p, k) => (
+        <i
+          key={k}
+          style={{
+            left: `${p.left}%`,
+            background: p.c,
+            animationDuration: `${p.dur}s`,
+            animationDelay: `${p.delay}s`,
+            ["--dx" as string]: `${p.dx}px`,
+            ["--r" as string]: `${p.r}deg`,
+          }}
+        />
+      ))}
+    </div>
+  );
+}
+
+function Row({ k, v, strong }: { k: string; v: React.ReactNode; strong?: boolean }) {
+  return (
+    <div className={`d-row ${strong ? "d-row-strong" : ""}`}>
+      <span>{k}</span>
+      <b>{v}</b>
+    </div>
+  );
+}
+
+// ── 1A · Entrar ─────────────────────────────────────────────────────────────
+function Entrar({
+  connected,
+  onConnect,
+  next,
+}: {
+  connected: ConnectedWallet | null;
+  onConnect: (w: ConnectedWallet) => void;
+  next: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const wallets = useMemo(() => availableWallets(), [open]);
+
+  async function connect(name: string) {
+    setErr(null);
+    try {
+      onConnect(await connectWallet(name));
+      next();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  return (
+    <div className="d-split">
+      <div className="d-split-art">
+        <div className="d-medal d-late">
+          <span className="d-gira"><Key size={110} /></span>
+        </div>
+      </div>
+      <div className="d-split-body">
+        <h1 className="d-h">Alquilá con una garantía que podés recuperar</h1>
+        <p className="d-s">¿Cómo querés empezar?</p>
+        {connected ? (
+          <div className="d-note d-note-ok">
+            Billetera conectada: <b>{connected.name}</b>
+            <button className="d-btn d-bt" onClick={next}>Seguir</button>
+          </div>
+        ) : (
+          <>
+            <button className="d-btn d-bt d-big d-sube" onClick={() => setOpen((o) => !o)}>
+              Con mi billetera
+              <small>Eternl o Lace · firmás vos</small>
+            </button>
+            {open && (
+              <div className="d-wallets">
+                {wallets.length === 0 && (
+                  <p className="d-n">No encontramos billeteras en este navegador. Instalá Eternl o Lace en preprod.</p>
+                )}
+                {wallets.map((w) => (
+                  <button key={w.name} className="d-btn d-bb" onClick={() => connect(w.name)}>
+                    {w.icon && <img src={w.icon} alt="" width={18} height={18} />} {w.name}
+                  </button>
+                ))}
+                {err && <p className="d-warn">{err}</p>}
+              </div>
+            )}
+            <button className="d-btn d-bb d-big d-sube" style={{ animationDelay: ".12s" }} onClick={next}>
+              Sin cripto, con mi mail
+              <small>Pagás en pesos · datos de ejemplo</small>
+            </button>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ── 2A · Simulador ──────────────────────────────────────────────────────────
+function Simular({ next }: { next: () => void }) {
+  const [rent, setRent] = useState(RENT);
+  const g = rent * 2;
+  const c = g * COST_RATE;
+  const b = g - c;
+  const coins = Math.round(g / 100);
+  const grey = Math.max(1, Math.round(coins * COST_RATE));
+  return (
+    <div className="d-pad">
+      <h1 className="d-h">¿Cuánto pagás de alquiler?</h1>
+      <div className="d-flex">
+        <input
+          className="d-range"
+          type="range"
+          min={300}
+          max={1500}
+          step={50}
+          value={rent}
+          onChange={(e) => setRent(Number(e.target.value))}
+          aria-label="Alquiler mensual en USD"
+        />
+        <b className="d-m d-m-md"><small>USD</small>{usd(rent)}</b>
+      </div>
+      <div className="d-coins" aria-hidden="true">
+        {Array.from({ length: coins }, (_, k) => (
+          <i key={k} className={k >= coins - grey ? "c" : ""} />
+        ))}
+      </div>
+      <Row k="Ponés (2 meses)" v={`USD ${usd(g)}`} />
+      <Row k="Costos, 10 % (hipótesis)" v={`− ${usd(c)}`} />
+      <Row k="Guardado, te vuelve al final" v={usd(b)} strong />
+      <p className="d-n">
+        Cubre <b>{nf1.format(b / rent)}</b> meses de alquiler. Sin rendimientos. Los costos se descuentan, no se suman.
+      </p>
+      <button className="d-btn d-bt" onClick={next}>Crear esta garantía</button>
+    </div>
+  );
+}
+
+// ── 3B · Aceptación ─────────────────────────────────────────────────────────
+const RULES = [
+  "La cobertura es de hasta USD 1.350. No hay respaldo extra.",
+  "Cobro el saldo solo con 2 meses seguidos impagos y acreditados.",
+  "Se cobra una sola vez y entero. No hay pagos parciales.",
+  "Si Lucía cumple, el saldo vuelve a ella.",
+];
+function Aceptar({ demo, set, next }: { demo: Demo; set: (d: Partial<Demo>) => void; next: () => void }) {
+  const [checked, setChecked] = useState<boolean[]>(RULES.map(() => demo.accepted));
+  const n = checked.filter(Boolean).length;
+  return (
+    <div className="d-pad">
+      <div className="d-flex d-gap">
+        <img className="d-av" src={PHOTO.jorge} alt="" />
+        <div>
+          <h1 className="d-h d-h-sm">Antes de aceptar, confirmá que entendés</h1>
+          <p className="d-n">Propuesta GAR-0412 · Depto 4.º B · Lucía ya aceptó</p>
+        </div>
+      </div>
+      <div className="d-bar"><i style={{ width: `${(n / RULES.length) * 100}%` }} /></div>
+      {RULES.map((r, k) => (
+        <label key={k} className={`d-chk ${checked[k] ? "on" : ""}`}>
+          <input
+            type="checkbox"
+            checked={checked[k]}
+            onChange={(e) => setChecked(checked.map((c, j) => (j === k ? e.target.checked : c)))}
+          />
+          {r}
+        </label>
+      ))}
+      <button
+        className="d-btn d-bt d-wide"
+        disabled={n < RULES.length}
+        onClick={() => {
+          set({ accepted: true });
+          next();
+        }}
+      >
+        Aceptar la propuesta
+      </button>
+    </div>
+  );
+}
+
+// ── 4C · Financiar ──────────────────────────────────────────────────────────
+function Financiar({
+  demo,
+  set,
+  next,
+  goChain,
+  canSignReal,
+}: {
+  demo: Demo;
+  set: (d: Partial<Demo>) => void;
+  next: () => void;
+  goChain: () => void;
+  canSignReal: boolean;
+}) {
+  const [stage, setStage] = useState(demo.funded ? 3 : 0);
+  useEffect(() => {
+    if (stage === 0 || stage === 3) return;
+    const t = setTimeout(() => setStage((s) => s + 1), 1100);
+    return () => clearTimeout(t);
+  }, [stage]);
+  useEffect(() => {
+    if (stage === 3 && !demo.funded) set({ funded: true });
+  }, [stage, demo.funded, set]);
+
+  return (
+    <div className="d-pad">
+      <h1 className="d-h">{stage === 3 ? "Tu garantía está guardada" : "Confirmá tu depósito"}</h1>
+      <p className="d-s">
+        {stage === 0 ? "Una vez firmado no se puede deshacer." : "Si algo falla, reintentamos sin cobrarte dos veces."}
+      </p>
+      <div className="d-trip">
+        <div className={`d-node ${stage >= 1 ? "on" : ""}`}><i>1</i>Enviado</div>
+        <div className="d-cable"><b style={{ transform: `scaleX(${stage >= 2 ? 1 : 0})` }} /></div>
+        <div className={`d-node ${stage >= 2 ? "on" : ""}`}><i className={stage === 2 ? "d-pulso" : ""}>2</i>Confirmado<br />en Cardano</div>
+        <div className="d-cable"><b style={{ transform: `scaleX(${stage >= 3 ? 1 : 0})` }} /></div>
+        <div className={`d-node ${stage >= 3 ? "on" : ""}`}><i>3</i>1.350<br />bloqueados</div>
+      </div>
+      <Row k="Ponés" v="1.500 tUSD" />
+      <Row k="Costos informados" v="− 150" />
+      <Row k="Queda bloqueado" v="1.350" strong />
+      {stage === 0 && (
+        <div className="d-flex d-gap d-mt">
+          <button className="d-btn d-bt" onClick={() => setStage(1)}>Firmar y depositar</button>
+          {canSignReal && (
+            <button className="d-btn d-bb" onClick={goChain}>Firmar en preprod con mi billetera</button>
+          )}
+        </div>
+      )}
+      {stage === 3 && (
+        <button className="d-btn d-bt d-mt" onClick={next}>Ver mi garantía</button>
+      )}
+    </div>
+  );
+}
+
+// ── 5A · Tablero ────────────────────────────────────────────────────────────
+function Tablero({ demo, next }: { demo: Demo; next: () => void }) {
+  const paid = demo.months.filter((m) => m === "ent" || m === "cad").length;
+  const due = demo.months.findIndex((m) => m === "pen");
+  const v = useCountUp(1350, demo.funded);
+  return (
+    <div className="d-dash">
+      <div className="d-ring">
+        <svg viewBox="0 0 128 128" width="210" height="210">
+          <circle cx="64" cy="64" r="54" className="fo" />
+          <circle cx="64" cy="64" r="54" className="pr" style={{ strokeDashoffset: 34 }} />
+        </svg>
+        <div className="d-ring-c">
+          <b className="d-m">{usd(v)}</b>
+          <span className="d-n">tUSD guardados</span>
+        </div>
+      </div>
+      <div>
+        <span className="d-tag d-tag-ok">{demo.closed ? "Cerrada" : "Activa"}</span>
+        <h1 className="d-h">Cubre 1,8 meses de alquiler</h1>
+        <p className="d-s">Si cumplís, al final vuelven a vos.</p>
+        <Row k="Próximo pago" v={due >= 0 ? `10/${String(((due + 11) % 12) + 1).padStart(2, "0")} · ${RENT}` : "—"} />
+        <Row k="Meses al día" v={`${paid} de 12`} />
+        <Row k="Pusiste / costos" v="1.500 / 150" />
+        <Row k="Renovación" v="01/12/2027" />
+        <button className="d-btn d-bt d-mt" onClick={next}>Ver mis pagos</button>
+      </div>
+    </div>
+  );
+}
+
+// ── 6A · Pagos ──────────────────────────────────────────────────────────────
+function Pagos({ demo, set, next }: { demo: Demo; set: (d: Partial<Demo>) => void; next: () => void }) {
+  const due = demo.months.findIndex((m) => m === "pen");
+  const ok = !demo.months.includes("imp");
+  function pay() {
+    if (due < 0) return;
+    const m = demo.months.map((s, k): MonthState => {
+      if (s === "cad") return "ent";
+      if (k === due) return "cad";
+      if (k === due + 1 && s === "fut") return "pen";
+      return s;
+    });
+    set({ months: m });
+  }
+  return (
+    <div className="d-pad">
+      <div className="d-flex d-between">
+        <h1 className="d-h d-h-sm">Tus pagos · 2026/27</h1>
+        <span className={`d-tag ${ok ? "d-tag-ok" : "d-tag-imp"}`}>{ok ? "Al día" : "Con impagos"}</span>
+      </div>
+      <div className="d-cal">
+        {demo.months.map((s, k) => (
+          <div key={k} className={`e-${s} ${k === due ? "d-pulso" : ""}`}>
+            {MONTHS[k]}
+            <small>{k === due ? "Vence el 10" : MONTH_LABEL[s]}</small>
+          </div>
+        ))}
+      </div>
+      <div className="d-ley">
+        <span><i className="e-pen" />Pendiente</span>
+        <span><i className="e-cad" />Confirmado en Cardano</span>
+        <span><i className="e-ent" />Entregado al dueño</span>
+        <span><i className="e-imp" />Impago acreditado</span>
+      </div>
+      <div className="d-flex d-gap d-mt">
+        {due >= 0 && (
+          <button className="d-btn d-bt" onClick={pay}>
+            Pagar {MONTHS_LONG[due]} · {RENT}
+          </button>
+        )}
+        <button className="d-btn d-bb" onClick={next}>¿Y si no pago?</button>
+      </div>
+      <p className="d-n d-mt">Sin comisión nuestra. Costos externos de red y conversión, aprox. 9,40 USD.</p>
+    </div>
+  );
+}
+
+// ── 7A · Regla de impago ────────────────────────────────────────────────────
+function rule(unpaid: boolean[]) {
+  const total = unpaid.filter(Boolean).length;
+  const seguidos = unpaid.some((u, k) => k > 0 && u && unpaid[k - 1]);
+  if (seguidos)
+    return {
+      cls: "imp",
+      t: "Se habilita la liquidación",
+      d: "Hay dos meses seguidos impagos. Si están acreditados y no hay disputa, Jorge cobra los 1.350, una sola vez.",
+    };
+  if (total > 1) return { cls: "rev", t: "No se habilita: no son seguidos", d: "Hay impagos, pero separados. La regla pide dos meses consecutivos." };
+  if (total === 1) return { cls: "rev", t: "Un impago solo no alcanza", d: "Lucía recibe un aviso para ponerse al día. La garantía sigue intacta." };
+  return { cls: "ok", t: "Todo al día", d: "Al terminar, los 1.350 vuelven a Lucía." };
+}
+function Impago({ set, next }: { set: (d: Partial<Demo>) => void; next: () => void }) {
+  const [unpaid, setUnpaid] = useState<boolean[]>(MONTHS.map((_, k) => k === 6));
+  const r = rule(unpaid);
+  return (
+    <div className="d-pad">
+      <h1 className="d-h d-h-sm">¿Cuándo cobra el dueño?</h1>
+      <p className="d-s">Tocá un mes para marcarlo como impago.</p>
+      <div className="d-cal">
+        {MONTHS.map((m, k) => (
+          <button
+            key={m}
+            className={`d-mes e-${unpaid[k] ? "imp" : "ent"}`}
+            aria-pressed={unpaid[k]}
+            onClick={() => setUnpaid(unpaid.map((u, j) => (j === k ? !u : u)))}
+          >
+            {m}
+            <small>{unpaid[k] ? "impago" : "pagado"}</small>
+          </button>
+        ))}
+      </div>
+      <div className={`d-out d-out-${r.cls}`} role="status">
+        <b>{r.t}</b>
+        <span>{r.d}</span>
+      </div>
+      <p className="d-n">Los impagos los acreditan 2 de 3 verificadores independientes antes de cualquier cobro.</p>
+      {r.cls === "imp" && (
+        <button
+          className="d-btn d-bn d-mt"
+          onClick={() => {
+            set({ months: MONTHS.map((_, k): MonthState => (unpaid[k] ? "imp" : k < 6 ? "ent" : "fut")) });
+            next();
+          }}
+        >
+          Ver la liquidación como Jorge
+        </button>
+      )}
+    </div>
+  );
+}
+
+// ── 8B · Liquidación (mantener apretado) ────────────────────────────────────
+function Liquidar({ demo, set, next }: { demo: Demo; set: (d: Partial<Demo>) => void; next: () => void }) {
+  const [p, setP] = useState(demo.closed === "owner" ? 100 : 0);
+  const timer = useRef<number | null>(null);
+  const done = p >= 100;
+  const stop = () => {
+    if (timer.current) window.clearInterval(timer.current);
+    timer.current = null;
+    if (!done) setP(0);
+  };
+  const start = () => {
+    if (done || timer.current) return;
+    timer.current = window.setInterval(() => {
+      setP((x) => {
+        const n = x + 5;
+        if (n >= 100 && timer.current) {
+          window.clearInterval(timer.current);
+          timer.current = null;
+        }
+        return Math.min(100, n);
+      });
+    }, 100);
+  };
+  useEffect(() => {
+    if (done && demo.closed !== "owner") set({ closed: "owner" });
+  }, [done, demo.closed, set]);
+  useEffect(() => () => { if (timer.current) window.clearInterval(timer.current); }, []);
+
+  const imp = demo.months.map((m, k) => (m === "imp" ? MONTHS_LONG[k] : null)).filter(Boolean);
+  return (
+    <div className="d-pad">
+      <span className="d-tag d-tag-imp">Esto no se puede deshacer</span>
+      <h1 className="d-h">{done ? "Recibiste el saldo de la garantía" : "Cobrar la garantía de Lucía"}</h1>
+      <Row k="Impagos seguidos acreditados" v={imp.length ? imp.join(" y ") : "junio y julio"} />
+      <Row k="Revisión" v="sin disputas abiertas" />
+      <Row k="Recibís" v="1.350 tUSD, todo el saldo" strong />
+      <Row k="Te debían" v="1.500 · 150 quedan sin cubrir" />
+      {!done ? (
+        <button
+          className="d-btn d-bt d-wide d-hold d-mt"
+          onPointerDown={start}
+          onPointerUp={stop}
+          onPointerLeave={stop}
+          onKeyDown={(e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); start(); } }}
+          onKeyUp={stop}
+        >
+          <b style={{ width: `${p}%` }} />
+          <span>Mantené apretado para cobrar</span>
+        </button>
+      ) : (
+        <div className="d-flex d-gap d-mt">
+          <span className="d-tag d-tag-ok">Liquidada al propietario · una sola vez</span>
+          <button className="d-btn d-bb" onClick={next}>Ver el final feliz</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── 9A · Vuelve el 90 % ─────────────────────────────────────────────────────
+function Vuelve({ set, reset }: { set: (d: Partial<Demo>) => void; reset: () => void }) {
+  const [run, setRun] = useState(1);
+  const v = useCountUp(1350, run);
+  useEffect(() => set({ closed: "tenant" }), [set]);
+  return (
+    <div className="d-final" onClick={() => setRun((r) => r + 1)}>
+      <Confetti run={run} />
+      <span className="d-gira" style={{ color: "var(--d-arena)" }}><Key size={70} /></span>
+      <p className="d-final-k">Cumpliste. Volvió a tu billetera</p>
+      <b className="d-m d-m-xl">{usd(v)}</b>
+      <p>el 90 % de los 1.500 que pusiste</p>
+      <div className="d-flex d-gap d-center">
+        <button className="d-btn d-ba" onClick={(e) => { e.stopPropagation(); reset(); }}>Empezar de nuevo</button>
+      </div>
+    </div>
+  );
+}
+
+// ── 10A · Inmobiliaria ──────────────────────────────────────────────────────
+const CARTERA = [
+  { c: "imp", d: "Belgrano 1820, 2.º A", s: "2 impagos seguidos · liquidación posible", t: "Atender" },
+  { c: "rev", d: "Av. Rivadavia 640, 7.º C", s: "1 mes sin acreditar · no habilita cobro", t: "Avisado" },
+  { c: "pen", d: "Gorriti 4410, PB", s: "Falta que acepte el propietario", t: "Pendiente" },
+  { c: "ok", d: "Depto 4.º B", s: "Al día · 5 de 12 meses", t: "Al día" },
+  { c: "ok", d: "Humboldt 1550, 3.º", s: "Al día · 9 de 12 meses", t: "Al día" },
+];
+function Inmo() {
+  return (
+    <div className="d-pad">
+      <div className="d-flex d-between">
+        <div className="d-flex d-gap">
+          <img className="d-av" src={PHOTO.inmo} alt="" />
+          <h1 className="d-h d-h-sm">Tus contratos</h1>
+        </div>
+        <button className="d-btn d-bt d-chico">Nueva propuesta</button>
+      </div>
+      {CARTERA.map((r) => (
+        <div key={r.d} className="d-row d-sube">
+          <span className="d-flex d-gap">
+            <i className={`d-dot d-dot-${r.c}`} />
+            <span><b>{r.d}</b><br /><span className="d-n">{r.s}</span></span>
+          </span>
+          <span className={`d-tag d-tag-${r.c}`}>{r.t}</span>
+        </div>
+      ))}
+      <p className="d-n d-mt">La inmobiliaria arma propuestas y sigue sus contratos. Nunca puede mover fondos. Direcciones de ejemplo.</p>
+    </div>
+  );
+}
+
+// ── Guided demo shell ───────────────────────────────────────────────────────
+export function GuidedDemo({
+  screen,
+  setScreen,
+  connected,
+  onConnect,
+  goChain,
+  canSignReal,
+}: {
+  screen: ScreenId;
+  setScreen: (s: ScreenId) => void;
+  connected: ConnectedWallet | null;
+  onConnect: (w: ConnectedWallet) => void;
+  goChain: () => void;
+  canSignReal: boolean;
+}) {
+  const [demo, setDemo] = useState<Demo>(loadDemo);
+  useEffect(() => {
+    localStorage.setItem(KEY, JSON.stringify(demo));
+  }, [demo]);
+  const set = useMemo(() => (d: Partial<Demo>) => setDemo((x) => ({ ...x, ...d })), []);
+  const idx = SCREENS.findIndex((s) => s.id === screen);
+  const meta = SCREENS[idx];
+  const next = () => setScreen(SCREENS[Math.min(SCREENS.length - 1, idx + 1)].id);
+  const prev = () => setScreen(SCREENS[Math.max(0, idx - 1)].id);
+  const reset = () => {
+    setDemo(START);
+    setScreen("entrar");
+  };
+
+  return (
+    <>
+      <div className="d-frame" key={screen}>
+        <div className="d-barra">
+          <b><Key size={18} /> Garantía</b>
+          <span>{meta.who}</span>
+          <span className="d-r">Red de prueba · datos de ejemplo</span>
+        </div>
+        {screen === "entrar" && <Entrar connected={connected} onConnect={onConnect} next={next} />}
+        {screen === "simular" && <Simular next={next} />}
+        {screen === "aceptar" && <Aceptar demo={demo} set={set} next={next} />}
+        {screen === "financiar" && (
+          <Financiar demo={demo} set={set} next={next} goChain={goChain} canSignReal={canSignReal} />
+        )}
+        {screen === "tablero" && <Tablero demo={demo} next={next} />}
+        {screen === "pagos" && <Pagos demo={demo} set={set} next={next} />}
+        {screen === "impago" && <Impago set={set} next={next} />}
+        {screen === "liquidar" && <Liquidar demo={demo} set={set} next={next} />}
+        {screen === "vuelve" && <Vuelve set={set} reset={reset} />}
+        {screen === "inmo" && <Inmo />}
+      </div>
+      <nav className="d-guion" aria-label="Guion de la demo">
+        <button className="d-btn d-bb d-chico" onClick={prev} disabled={idx === 0}>Atrás</button>
+        <ol>
+          {SCREENS.map((s) => (
+            <li key={s.id}>
+              <button
+                className={s.id === screen ? "on" : ""}
+                aria-current={s.id === screen ? "step" : undefined}
+                onClick={() => setScreen(s.id)}
+                title={s.title}
+              >
+                {s.n}
+                <span>{s.title}</span>
+              </button>
+            </li>
+          ))}
+        </ol>
+        <button className="d-btn d-bt d-chico" onClick={next} disabled={idx === SCREENS.length - 1}>Siguiente</button>
+      </nav>
+    </>
+  );
+}
