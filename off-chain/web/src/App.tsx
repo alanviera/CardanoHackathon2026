@@ -228,10 +228,10 @@ function Wizard({
       {step >= 1 && (
         <div className="form">
           <label>
-            Principal (ADA, mín. 2)
+            Principal (ADA, mín. 5)
             <input
               type="number"
-              min={2}
+              min={5}
               value={draft.principalAda}
               disabled={!!terms}
               onChange={(e) => setDraft({ ...draft, principalAda: Number(e.target.value) })}
