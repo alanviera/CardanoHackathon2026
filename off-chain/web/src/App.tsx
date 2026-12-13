@@ -21,6 +21,7 @@ import {
 } from "./storage.js";
 import { availableWallets, connectWallet, type ConnectedWallet } from "./wallet.js";
 import { BrandKey, GuidedDemo, SCREENS, type ScreenId } from "./demo.js";
+import { errorText, Spinner, toast, Toaster } from "./toast.js";
 
 const BLUEPRINT_OK = hasBundledBlueprint();
 // La app arranca como maqueta con datos ficticios. La pantalla técnica de
@@ -100,13 +101,21 @@ function WalletConnect({
 }) {
   const [options, setOptions] = useState(availableWallets());
   const [error, setError] = useState<string | null>(null);
+  const [connecting, setConnecting] = useState<string | null>(null);
 
   async function connect(name: string) {
     setError(null);
+    setConnecting(name);
     try {
-      onConnect(await connectWallet(name));
+      const w = await connectWallet(name);
+      onConnect(w);
+      toast.ok(`Billetera conectada: ${name}`, w.networkId === 1 ? "Ojo: está en mainnet." : "Red de prueba (testnet/preprod).");
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      const msg = errorText(e);
+      setError(msg);
+      toast.err(`No se pudo conectar ${name}`, msg);
+    } finally {
+      setConnecting(null);
     }
   }
 
@@ -140,8 +149,9 @@ function WalletConnect({
       )}
       <div className="roles">
         {options.map((o) => (
-          <button key={o.name} className="chip" onClick={() => connect(o.name)}>
-            {o.icon && <img src={o.icon} alt="" width={18} height={18} />} {o.name}
+          <button key={o.name} className="chip t-con" disabled={!!connecting} aria-busy={connecting === o.name} onClick={() => connect(o.name)}>
+            {connecting === o.name ? <Spinner label="Conectando" /> : o.icon && <img src={o.icon} alt="" width={18} height={18} />}
+            {connecting === o.name ? `Conectando ${o.name}…` : o.name}
           </button>
         ))}
       </div>
@@ -179,8 +189,11 @@ function Wizard({
     try {
       setTerms(await buildTerms(draft));
       setInfo("Términos fijados. Ahora ambas partes los aceptan.");
+      toast.ok("Términos fijados", "Se leyó la hora de la cadena correctamente.");
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      const msg = errorText(e);
+      setError(msg);
+      toast.err("No se pudieron fijar los términos", msg);
     } finally {
       setBusy(false);
     }
@@ -206,8 +219,11 @@ function Wizard({
       };
       upsertAgreement(stored);
       onFunded(stored);
+      toast.ok("Depósito enviado a la red", `Tx ${shortHex(built.txHash, 8)}`);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      const msg = errorText(e);
+      setError(msg);
+      toast.err("No se pudo financiar", msg);
     } finally {
       setBusy(false);
     }
@@ -254,8 +270,8 @@ function Wizard({
             O1/O2/O3 (umbral 2 de 3) · Árbitro: {ROLES.R.label}.
           </p>
           {!terms && (
-            <button className="btn" disabled={busy} onClick={defineAgreement}>
-              {busy ? "Calculando…" : "Fijar términos"}
+            <button className="btn t-con" disabled={busy} aria-busy={busy} onClick={defineAgreement}>
+              {busy ? <><Spinner /> Calculando…</> : "Fijar términos"}
             </button>
           )}
         </div>
@@ -298,8 +314,8 @@ function Wizard({
               Estás operando como {ROLES[role].label}, pero quien financia es el depositante (A).
             </p>
           )}
-          <button className="btn" disabled={busy} onClick={fund}>
-            {busy ? "Firmando y enviando…" : `Financiar ${ada(terms!.principalUnits)}`}
+          <button className="btn t-con" disabled={busy} aria-busy={busy} onClick={fund}>
+            {busy ? <><Spinner /> Firmando y enviando…</> : `Financiar ${ada(terms!.principalUnits)}`}
           </button>
         </div>
       )}
@@ -351,12 +367,16 @@ function Detail({
       if (!state) {
         setOnchain(null);
         setStatus("No se encontró el UTxO de estado (¿aún no financiado o ya cerrado?).");
+        toast.info("Consulta hecha, sin estado", "No hay UTxO de estado: ¿aún no financiado o ya cerrado?");
       } else {
         setOnchain(state.decoded);
         setStatus("Estado leído de la cadena.");
+        toast.ok("Estado leído de la cadena", STATE_LABEL[state.decoded.state].title);
       }
     } catch (e) {
-      setStatus(e instanceof Error ? e.message : String(e));
+      const msg = errorText(e);
+      setStatus(msg);
+      toast.err("No se pudo consultar la cadena", msg);
     } finally {
       setBusy(false);
     }
@@ -415,8 +435,8 @@ function Detail({
         )}
       </dl>
 
-      <button className="btn-secondary" disabled={busy} onClick={refresh}>
-        {busy ? "Consultando…" : "Actualizar estado on-chain"}
+      <button className="btn-secondary t-con" disabled={busy} aria-busy={busy} onClick={refresh}>
+        {busy ? <><Spinner /> Consultando…</> : "Actualizar estado on-chain"}
       </button>
 
       <button className="link block" onClick={() => setShowMore((s) => !s)}>
@@ -599,6 +619,7 @@ export default function App() {
       <footer className="muted small d-foot">
         Red de prueba Cardano (preprod) · la app no custodia ni puede mover el depósito · pagos en pesos, identidad y verificación de impagos con datos de ejemplo · Cardano™ es marca de Cardano Foundation; proyecto independiente.
       </footer>
+      <Toaster />
     </div>
   );
 }
