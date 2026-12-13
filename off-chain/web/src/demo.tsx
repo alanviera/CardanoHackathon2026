@@ -1202,7 +1202,7 @@ function PagoModal({ mes, def, onOk, onCancel }: { mes: string; def: PagaCon; on
   }, [onCancel]);
   return createPortal(
     <div className="d-modal-fondo" onClick={onCancel}>
-      <div className="d-modal" role="dialog" aria-modal="true" aria-labelledby="d-pago-t" onClick={(e) => e.stopPropagation()}>
+      <div className="d-modal d-modal-pago" role="dialog" aria-modal="true" aria-labelledby="d-pago-t" onClick={(e) => e.stopPropagation()}>
         <div className="d-modal-body">
           <p className="d-s" id="d-pago-t">Pagar el alquiler de {mes}</p>
           <fieldset className="d-medios">

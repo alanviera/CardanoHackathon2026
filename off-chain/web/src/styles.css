@@ -767,3 +767,11 @@ body { font-size: 17px; }
 .d-conectar { margin-top: 12px; }
 .d-modal-medio .d-medio-n, .d-medio-n { white-space: normal; }
 .d-medio-def { white-space: nowrap; }
+
+/* Ventana de pago más ancha y filas alineadas */
+.d-modal.d-modal-pago { width: min(520px, calc(100vw - 32px)); max-width: none; }
+.d-modal-pago .d-medio { display: grid; grid-template-columns: 18px 1fr auto; align-items: center; column-gap: 12px; min-height: 48px; box-sizing: border-box; }
+.d-modal-pago .d-medio-n { white-space: nowrap; flex-wrap: nowrap; }
+.d-modal-pago .d-medio b { white-space: nowrap; text-align: right; }
+.d-modal-pago .d-flex.d-mt { justify-content: flex-end; }
+.d-modal-pago .d-flex.d-mt .d-btn { flex: 1; }
