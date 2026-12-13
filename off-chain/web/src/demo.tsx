@@ -219,10 +219,13 @@ function Entrar({ demo, set, next }: { demo: Demo; set: (d: Partial<Demo>) => vo
   const [role, setRole] = useState<Role>(demo.role);
   const [name, setName] = useState(demo.name);
   const ok = !!role && name.trim().length > 1;
+  const [tried, setTried] = useState(false);
   const go = (wallet: Wallet) => {
+    if (!ok) { setTried(true); return; }
     set({ role, name: name.trim(), wallet });
     next();
   };
+  const error = !tried ? "" : !role ? "Elegí si sos inquilino/a, propietario/a o inmobiliaria." : name.trim().length < 2 ? "Escribí tu nombre para seguir." : "";
   const hint = role ? NAME_HINTS[role] : null;
   return (
     <div className="d-pad d-ancho">
@@ -241,8 +244,9 @@ function Entrar({ demo, set, next }: { demo: Demo; set: (d: Partial<Demo>) => vo
               setRole(r.id);
             }}
           >
-            <span className="d-cara" style={{ backgroundImage: `url(${r.photo})` }}><b>{r.label}</b></span>
+            <span className="d-cara" style={{ backgroundImage: `url(${r.photo})` }} />
             <span className="d-dorso"><b>{r.label}</b>{r.back}</span>
+            <span className="d-carta-nom"><i aria-hidden="true" />{r.label}</span>
           </button>
         ))}
       </div>
@@ -258,16 +262,17 @@ function Entrar({ demo, set, next }: { demo: Demo; set: (d: Partial<Demo>) => vo
               placeholder={hint.ph}
               value={name}
               onChange={(e) => setName(e.target.value)}
+              aria-invalid={!!error && !!role}
+              aria-describedby={error ? "d-entrar-error" : undefined}
               onFocus={(e) => e.target.select()}
             />
             <datalist id="d-nom-sug">
               {hint.list.map((x) => <option key={x} value={x} />)}
             </datalist>
           </div>
-        ) : (
-          <p className="d-n">Elegí tu rol para seguir.</p>
-        )}
-        <Seguir disabled={!ok} onClick={() => go("")} note="La billetera la conectás recién cuando haya que firmar." />
+        ) : null}
+        {error && <p className="d-error" id="d-entrar-error" role="alert">{error}</p>}
+        <Seguir onClick={() => go("")} note="La billetera la conectás recién cuando haya que firmar." />
       </div>
     </div>
   );

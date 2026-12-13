@@ -529,3 +529,19 @@ body { font-size: 17px; }
 .d-reloj-meses .e-ent { background: var(--d-verde); }
 .d-reloj-meses .e-cad { background: #9CC5AF; }
 .d-reloj-meses .e-imp { background: var(--d-rojo); }
+
+/* Paso 1: nombre del rol debajo de cada carta, error de validación */
+.d-cartas { margin-bottom: 52px; }
+.d-carta-nom { position: absolute; left: 0; right: 0; top: calc(100% + 10px); display: flex; align-items: center; justify-content: center; gap: 8px; font-weight: 800; font-size: 17px; color: var(--d-tinta); }
+.d-carta-nom i { width: 16px; height: 16px; border-radius: 50%; border: 2px solid #C9C2B6; box-sizing: border-box; transition: border .15s, background .15s; }
+.d-carta:hover .d-carta-nom { color: var(--d-t); }
+.d-carta.on .d-carta-nom { color: var(--d-t); }
+.d-carta.on .d-carta-nom i { border: 5px solid var(--d-t); }
+@media (max-width: 760px) { .d-cartas { gap: 46px; margin-bottom: 46px; } }
+.d-error { grid-column: 1 / -1; margin: 0; padding: 10px 14px; border-radius: 10px; background: var(--d-rojo-c); color: var(--d-rojo); font-weight: 700; font-size: 15px; }
+.d-nombre input[aria-invalid="true"] { border-color: var(--d-rojo); }
+
+/* Anterior y Seguir, a la derecha */
+.d-seguir { align-items: flex-end; }
+.d-seguir-btns { justify-content: flex-end; }
+.d-seguir .d-n { text-align: right; }
