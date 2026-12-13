@@ -565,3 +565,18 @@ body { font-size: 17px; }
 .d-aviso:focus-visible { outline: 2px solid var(--d-t); outline-offset: 2px; }
 .d-aviso.mal { background: var(--d-rojo-c); color: var(--d-rojo); }
 @media (max-width: 760px) { .d-aviso { display: none; } }
+
+/* Pagos: meses pagados clickeables con detalle */
+.d-cal > button { border-radius: 12px; padding: 9px; font-size: 16px; font-weight: 800; height: 78px; display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start; text-align: left; border: 0; font-family: inherit; cursor: pointer; transition: transform .12s, box-shadow .12s; }
+.d-cal > button:hover { transform: translateY(-2px); box-shadow: 0 6px 14px rgba(17,20,18,.12); }
+.d-cal > button:focus-visible { outline: 3px solid var(--d-arena); outline-offset: 2px; }
+.d-cal > button.sel { box-shadow: 0 0 0 3px #fff, 0 0 0 5px var(--d-verde); }
+.d-cal > button small { font-weight: 600; font-size: 13px; }
+.d-pago-det { border: 1px solid var(--d-linea); border-radius: 14px; padding: 14px 16px; margin: 10px 0 4px; background: #fff; }
+.d-pago-det-g { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px 18px; margin-top: 10px; }
+.d-pago-det-g div { display: flex; flex-direction: column; gap: 2px; }
+.d-pago-det-g span { font-size: 13px; color: var(--d-t3); }
+.d-pago-det-g b { font-size: 15.5px; }
+.d-pago-det-g code { font-size: 13.5px; }
+@media (max-width: 760px) { .d-pago-det-g { grid-template-columns: 1fr 1fr; } }
+.d-aviso.quieto { cursor: default; } .d-aviso.quieto:hover { filter: none; }

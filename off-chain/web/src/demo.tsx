@@ -721,6 +721,22 @@ function Pagos({ demo, set, next, view }: { demo: Demo; set: (d: Partial<Demo>) 
   const due = demo.months.findIndex((m) => m === "pen");
   const ok = !demo.months.includes("imp");
   const impagos = demo.months.filter((m) => m === "imp").length;
+  const [sel, setSel] = useState<number | null>(null);
+  const selOk = sel !== null && (demo.months[sel] === "ent" || demo.months[sel] === "cad");
+  // Datos de ejemplo de cada pago: mes k del contrato (diciembre 2026 = 0).
+  const pagoDe = (k: number) => {
+    const mes = (11 + k) % 12, anio = k === 0 ? 2026 : 2027;
+    const dd = (d: number, m = mes, y = anio) => `${String(d).padStart(2, "0")}/${String(m + 1).padStart(2, "0")}/${y}`;
+    const dia = 3 + (k * 3) % 6;
+    const medio = k % 3 === 2 ? "Transferencia en pesos (convertida)" : `Billetera ${demo.wallet || "Eternl"}`;
+    return {
+      fecha: dd(dia),
+      llegada: demo.months[k] === "ent" ? dd(dia + 2) : "en camino",
+      medio,
+      moneda: k % 3 === 2 ? "Pesos → tUSD" : "tUSD (dólar digital)",
+      tx: `${(0x5a3c + k * 0x1f7).toString(16)}…${(0xb21 + k * 0x3d).toString(16)}`,
+    };
+  };
   function pay() {
     if (due < 0) return;
     const m = demo.months.map((s, k): MonthState => {
@@ -755,13 +771,46 @@ function Pagos({ demo, set, next, view }: { demo: Demo; set: (d: Partial<Demo>) 
         </div>
       </div>
       <div className="d-cal">
-        {demo.months.map((s, k) => (
-          <div key={k} className={`e-${s} ${k === due ? "d-pulso" : ""}`}>
-            {MONTHS[k]}
-            <small>{k === due ? "Vence el 10" : label[s] ?? MONTH_LABEL[s]}</small>
-          </div>
-        ))}
+        {demo.months.map((s, k) =>
+          s === "ent" || s === "cad" ? (
+            <button
+              key={k}
+              className={`e-${s} d-cal-click ${sel === k ? "sel" : ""}`}
+              onClick={() => setSel(sel === k ? null : k)}
+              aria-expanded={sel === k}
+              aria-controls="d-pago-det"
+              title="Ver el detalle del pago"
+            >
+              {MONTHS[k]}
+              <small>{label[s] ?? MONTH_LABEL[s]}</small>
+            </button>
+          ) : (
+            <div key={k} className={`e-${s} ${k === due ? "d-pulso" : ""}`}>
+              {MONTHS[k]}
+              <small>{k === due ? "Vence el 10" : label[s] ?? MONTH_LABEL[s]}</small>
+            </div>
+          ),
+        )}
       </div>
+      {selOk && sel !== null && (() => {
+        const d = pagoDe(sel);
+        return (
+          <div className="d-pago-det d-sube" id="d-pago-det" role="region" aria-label={`Pago de ${MONTHS_LONG[sel]}`}>
+            <div className="d-flex d-between">
+              <b className="d-cap">Pago de {MONTHS_LONG[sel]}</b>
+              <button className="d-reloj-x" onClick={() => setSel(null)} aria-label="Cerrar el detalle">×</button>
+            </div>
+            <div className="d-pago-det-g">
+              <div><span>Fecha de pago</span><b>{d.fecha}</b></div>
+              <div><span>Pagado</span><b>{usd(RENT)} tUSD</b></div>
+              <div><span>Moneda</span><b>{d.moneda}</b></div>
+              <div><span>Medio</span><b>{d.medio}</b></div>
+              <div><span>{view === "propietario" ? "Llegó a tu cuenta" : "Llegó al dueño"}</span><b>{d.llegada}</b></div>
+              <div><span>Transacción</span><b><code>tx {d.tx}</code></b></div>
+            </div>
+          </div>
+        );
+      })()}
       <div className="d-ley">
         <span><i className="e-pen" />Pendiente</span>
         <span><i className="e-cad" />{label.cad}</span>
@@ -1258,17 +1307,18 @@ function GuidedDemoInner({
             const owner = view === "propietario";
             // Maqueta: «hoy» es el día 4 del mes y el alquiler vence el 10.
             const dias = 6;
-            return (
-              <button
-                className={`d-aviso ${imp ? "mal" : dias <= 3 ? "pronto" : ""}`}
-                onClick={() => setScreen("pagos")}
-                title={owner ? "Ver los pagos" : "Ir a pagar"}
-              >
-                {imp ? (
-                  <>Deuda · <b>{usd(imp * RENT)} tUSD</b></>
-                ) : (
-                  <>{owner ? "Próximo cobro" : "Próximo pago"} · {MONTHS_LONG[due]} · <b>vence en {dias} días</b></>
-                )}
+            const txt = imp ? (
+              <>Deuda · <b>{usd(imp * RENT)} tUSD</b></>
+            ) : (
+              <>{owner ? "Próximo cobro" : "Próximo pago"} · {MONTHS_LONG[due]} · <b>vence en {dias} días</b></>
+            );
+            const cls = `d-aviso ${imp ? "mal" : dias <= 3 ? "pronto" : ""}`;
+            // En Pagos ya estás ahí: el aviso es solo informativo.
+            return screen === "pagos" ? (
+              <span className={`${cls} quieto`}>{txt}</span>
+            ) : (
+              <button className={cls} onClick={() => setScreen("pagos")} title={owner ? "Ver los pagos" : "Ir a pagar"}>
+                {txt}
               </button>
             );
           })()}
