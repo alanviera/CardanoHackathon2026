@@ -758,6 +758,29 @@ function Idioma() {
   );
 }
 
+// ── Sin sesión no se muestra la operatoria: primero hay que ingresar ──────────
+function Ingreso({ rol, onIngresar, otroRol }: { rol: "inquilino" | "propietario"; onIngresar: (w: "Eternl" | "Lace") => void; otroRol: () => void }) {
+  return (
+    <div className="d-pad d-ingreso">
+      <h1 className="d-h d-h-sm">Ingresá para seguir</h1>
+      <p className="d-s">
+        {rol === "propietario"
+          ? "Para ver y aceptar la propuesta primero tenés que ingresar. Tu cuenta es tu billetera: no hay contraseña."
+          : "Para seguir con tu garantía primero tenés que ingresar. Tu cuenta es tu billetera: no hay contraseña."}
+      </p>
+      <p className="d-n">
+        {rol === "propietario"
+          ? "Maqueta: entrás como Jorge, el propietario, con datos de ejemplo."
+          : "Maqueta: entrás como Lucía con datos de ejemplo."}
+      </p>
+      {(["Eternl", "Lace"] as const).map((w) => (
+        <button key={w} className="d-btn d-bt d-wide" onClick={() => onIngresar(w)}>Ingresar con {w}</button>
+      ))}
+      <button className="d-btn d-bb d-wide d-link-btn" onClick={otroRol}>Elegir otro rol</button>
+    </div>
+  );
+}
+
 // ── Menú de usuario: avatar, billetera, configuración, ingresar y cerrar sesión ──
 function Usuario({ demo, set, rol, nombre, onIngresar, onSalir }: {
   demo: Demo; set: (d: Partial<Demo>) => void; rol: ViewRole | null; nombre: string;
@@ -2253,6 +2276,9 @@ function GuidedDemoInner({
   const startRole: ViewRole = demo.role || (screen === "aceptar" ? "propietario" : "inquilino");
   const steps = ONBOARD[startRole];
   const stepIdx = steps.findIndex((t) => t.id === screen);
+  // Sin sesión, los pasos posteriores a «Entrar» (por ejemplo, «Aceptar» desde la landing) piden ingresar antes.
+  const pideIngreso = onboarding && screen !== "entrar" && !demo.role;
+  const rolIngreso = startRole === "propietario" ? "propietario" : "inquilino";
 
   // Rol que mira el tablero: el elegido, o el que corresponde a la pestaña pedida.
   const [view, setView] = useState<ViewRole>(() => roleForScreen(screen, demo.role || "inquilino"));
@@ -2352,6 +2378,7 @@ function GuidedDemoInner({
             rol={demo.role ? (onboarding ? startRole : view) : null}
             nombre={demo.role ? (onboarding ? personOf(startRole) : personOf(view)) : ""}
             onIngresar={(w) => {
+              if (pideIngreso) { set({ role: rolIngreso, name: EXAMPLE[rolIngreso], wallet: w }); return; }
               set({ role: "inquilino", name: "Lucía", wallet: w, accepted: true, funded: true, ownerOk: true });
               setView("inquilino");
               setScreen("tablero");
@@ -2387,9 +2414,16 @@ function GuidedDemoInner({
         )}
         <div className="d-scroll"><div className="d-scroll-in">
         {screen === "entrar" && <Entrar demo={demo} set={set} next={next} />}
-        {screen === "simular" && <Simular demo={demo} set={set} next={next} />}
-        {screen === "aceptar" && <Aceptar demo={demo} set={set} next={next} />}
-        {screen === "financiar" && (
+        {pideIngreso && (
+          <Ingreso
+            rol={rolIngreso}
+            onIngresar={(w) => set({ role: rolIngreso, name: EXAMPLE[rolIngreso], wallet: w })}
+            otroRol={() => setScreen("entrar")}
+          />
+        )}
+        {!pideIngreso && screen === "simular" && <Simular demo={demo} set={set} next={next} />}
+        {!pideIngreso && screen === "aceptar" && <Aceptar demo={demo} set={set} next={next} />}
+        {!pideIngreso && screen === "financiar" && (
           <Financiar demo={demo} set={set} next={next} goChain={goChain} canSignReal={canSignReal} />
         )}
         {screen === "tablero" && <Tablero demo={demo} next={next} view={view} />}
