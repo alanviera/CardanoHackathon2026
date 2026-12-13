@@ -500,7 +500,15 @@ function Aceptar({ demo, set, next }: { demo: Demo; set: (d: Partial<Demo>) => v
           ) : signed ? (
             <Seguir onClick={next} />
           ) : (
-            <Firma demo={demo} set={set} label="Firmar y aceptar" amount="Sin movimiento de fondos" concept="Aceptar la propuesta GAR-0412" done="Propuesta firmada" onSigned={onSigned} />
+            <Firma
+              demo={demo}
+              set={set}
+              label={me === "tenant" ? "Firmar y depositar" : "Firmar y aceptar"}
+              amount={me === "tenant" ? "2.250 tUSD" : "Sin movimiento de fondos"}
+              concept={me === "tenant" ? "Aceptar la propuesta y depositar la garantía GAR-0412" : "Aceptar la propuesta GAR-0412"}
+              done={me === "tenant" ? "Firmado y depositado" : "Propuesta firmada"}
+              onSigned={onSigned}
+            />
           )}
         </div>
       )}
@@ -522,66 +530,40 @@ function Financiar({
   goChain: () => void;
   canSignReal: boolean;
 }) {
-  const [stage, setStage] = useState(demo.funded ? 3 : 0);
   const people = usePeople();
-  const startDeposit = useMemo(() => () => setStage(1), []);
+  // La firma (aceptar y depositar) ya se hizo en el paso 3: esto es solo el resumen.
   useEffect(() => {
-    if (stage === 0 || stage === 3) return;
-    const t = setTimeout(() => setStage((s) => s + 1), 1100);
-    return () => clearTimeout(t);
-  }, [stage]);
-  useEffect(() => {
-    if (stage === 3 && !demo.funded) set({ funded: true });
-  }, [stage, demo.funded, set]);
-
+    if (!demo.funded) set({ funded: true });
+  }, [demo.funded, set]);
   return (
     <div className="d-pad">
-      {stage === 3 ? (
-        <div className="d-ticket-wrap">
-          <h1 className="d-h d-h-sm">Tu garantía está guardada</h1>
-          <div className="d-ticket d-sube">
-            <div className="d-flex d-between">
-              <b className="d-ticket-marca"><Key size={20} /> Garantía</b>
-              <span className="d-n">01/12/2026</span>
-            </div>
-            <div className="d-ticket-monto"><small>USD</small>2.025</div>
-            <p className="d-n">guardados para {demo.role === "inquilino" ? "vos" : people.tenant} · Depto 4.º B</p>
-            <Row k="Pusiste" v="2.250" />
-            <Row k="Costos (10 %)" v="225" />
-            <Row k="Cubre" v="2,7 meses de alquiler" />
-            <div className="d-ticket-pie">
-              <code>tx 9f3a…c21e</code>
-              <span className="d-tag d-tag-ok">Confirmado en Cardano</span>
-            </div>
+      <div className="d-ticket-wrap">
+        <h1 className="d-h d-h-sm">Resumen de tu garantía</h1>
+        <p className="d-s">Firmaste y depositaste en el paso anterior. Esto es lo que quedó registrado.</p>
+        <div className="d-ticket d-sube">
+          <div className="d-flex d-between">
+            <b className="d-ticket-marca"><Key size={20} /> Garantía GAR-0412</b>
+            <span className="d-n">01/12/2026</span>
           </div>
-          <Seguir onClick={next}>Ver mi garantía</Seguir>
+          <div className="d-ticket-monto"><small>USD</small>2.025</div>
+          <p className="d-n">guardados para {demo.role === "inquilino" ? "vos" : people.tenant} · Depto 4.º B</p>
+          <Row k="Pusiste" v="2.250" />
+          <Row k="Costos (10 %)" v="225" />
+          <Row k="Cubre" v="2,7 meses de alquiler" />
+          <Row k="Contrato" v={`${demo.plazo} meses · hasta ${finDe(demo.plazo)}`} />
+          <Row k="Firmaron" v={`${people.tenant} y ${people.owner}`} />
+          <div className="d-ticket-pie">
+            <code>tx 9f3a…c21e</code>
+            <span className="d-tag d-tag-ok">Confirmado en Cardano</span>
+          </div>
         </div>
-      ) : (
-      <>
-      <h1 className="d-h">Confirmá tu depósito</h1>
-      <p className="d-s">
-        {stage === 0 ? "Una vez firmado no se puede deshacer." : "Si algo falla, reintentamos sin cobrarte dos veces."}
-      </p>
-      <div className="d-trip">
-        <div className={`d-node ${stage >= 1 ? "on" : ""}`}><i>1</i>Enviado</div>
-        <div className="d-cable"><b style={{ transform: `scaleX(${stage >= 2 ? 1 : 0})` }} /></div>
-        <div className={`d-node ${stage >= 2 ? "on" : ""}`}><i className={stage === 2 ? "d-pulso" : ""}>2</i>Confirmado<br />en Cardano</div>
-        <div className="d-cable"><b style={{ transform: `scaleX(${stage >= 3 ? 1 : 0})` }} /></div>
-        <div className={`d-node ${stage >= 3 ? "on" : ""}`}><i>3</i>2.025<br />bloqueados</div>
+        <Seguir onClick={next}>Ir a mi tablero</Seguir>
+        {canSignReal && (
+          <div className="d-center d-mt">
+            <button className="d-link" onClick={goChain}>Probar la firma real en preprod</button>
+          </div>
+        )}
       </div>
-      <Row k="Ponés" v="2.250 tUSD" />
-      <Row k="Costos informados" v="− 225" />
-      <Row k="Queda bloqueado" v="2.025" strong />
-      {stage === 0 && (
-        <div className="d-mt">
-          <Firma demo={demo} set={set} label="Firmar y depositar" amount="2.250 tUSD" concept="Depósito de la garantía GAR-0412" done="Depósito enviado" onSigned={startDeposit} />
-          {canSignReal && (
-            <button className="d-btn d-bb d-mt" onClick={goChain}>Firmar en preprod con mi billetera</button>
-          )}
-        </div>
-      )}
-      </>
-      )}
     </div>
   );
 }
@@ -1028,7 +1010,7 @@ const ONBOARD: Record<ViewRole, Tab[]> = {
     { id: "entrar", label: "Entrar" },
     { id: "simular", label: "Simular" },
     { id: "aceptar", label: "Aceptar" },
-    { id: "financiar", label: "Depositar" },
+    { id: "financiar", label: "Resumen" },
   ],
   propietario: [
     { id: "entrar", label: "Entrar" },
