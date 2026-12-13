@@ -110,6 +110,8 @@ export const SCREENS = [
   { id: "liquidar", n: 8, title: "Liquidación", who: "Jorge" },
   { id: "vuelve", n: 9, title: "Vuelve el 90 %", who: "Lucía" },
   { id: "inmo", n: 10, title: "Inmobiliaria", who: "Inmobiliaria Sur" },
+  { id: "situacion", n: 11, title: "Estado de situación", who: "Inmobiliaria Sur" },
+  { id: "cartera", n: 12, title: "Reglas por contrato", who: "Inmobiliaria Sur" },
 ] as const;
 export type ScreenId = (typeof SCREENS)[number]["id"];
 
@@ -709,7 +711,7 @@ function WalletModal({ demo, set, amount, concept, costs, done = "Pago enviado",
 }
 
 // ── 6A · Pagos ──────────────────────────────────────────────────────────────
-function Pagos({ demo, set, next, view }: { demo: Demo; set: (d: Partial<Demo>) => void; next: () => void; view: ViewRole }) {
+function Pagos({ demo, set, view, goEnd }: { demo: Demo; set: (d: Partial<Demo>) => void; next: () => void; view: ViewRole; goEnd: () => void }) {
   const people = usePeople();
   const tenant = view === "inquilino";
   const [paying, setPaying] = useState(false);
@@ -725,6 +727,12 @@ function Pagos({ demo, set, next, view }: { demo: Demo; set: (d: Partial<Demo>) 
   const firstImp = demo.months.indexOf("imp");
   const porPagar = firstImp >= 0 ? firstImp : due;
   const [sel, setSel] = useState<number | null>(porPagar >= 0 ? porPagar : null);
+  const cumplido = demo.months.every((m) => m === "ent");
+  const finalizado = demo.closed === "tenant";
+  const [renovar, setRenovar] = useState(false);
+  const [renPlazo, setRenPlazo] = useState(24);
+  const [renOk, setRenOk] = useState(false);
+  const otraParte = tenant ? people.owner : view === "propietario" ? people.tenant : `${people.tenant} y ${people.owner}`;
   const selOk = sel !== null && demo.months[sel] !== "fut";
   // Datos de ejemplo de cada pago: mes k del contrato (diciembre 2026 = 0).
   const pagoDe = (k: number) => {
@@ -801,6 +809,52 @@ function Pagos({ demo, set, next, view }: { demo: Demo; set: (d: Partial<Demo>) 
           ),
         )}
       </div>
+      {cumplido && (
+        <div className={`d-fin d-sube ${finalizado ? "ok" : ""}`} role="region" aria-label="Fin del contrato">
+          {finalizado ? (
+            <>
+              <b>✓ Contrato finalizado · devolución confirmada</b>
+              <p>Volvieron <strong>2.025 tUSD</strong> a {people.tenant}, en una sola transacción · <code>tx 7c1e…04ab</code></p>
+            </>
+          ) : (
+            <>
+              <b>Contrato cumplido · 12 de 12 meses pagados</b>
+              <p>
+                {tenant
+                  ? "Al finalizarlo, el saldo guardado vuelve a vos: 2.025 tUSD."
+                  : `Al finalizarlo, el saldo guardado vuelve a ${people.tenant}: 2.025 tUSD.`}
+              </p>
+            </>
+          )}
+          <div className="d-fin-acc">
+            {finalizado ? (
+              <button className="d-btn d-bb" onClick={goEnd}>Ver la devolución</button>
+            ) : (
+              <button className="d-btn d-bt" onClick={() => set({ closed: "tenant" })}>Finalizar contrato</button>
+            )}
+            <button className={`d-btn ${finalizado ? "d-bt" : "d-bb"}`} onClick={() => { setRenovar(!renovar); setRenOk(false); }} aria-expanded={renovar}>
+              Proponer renovación
+            </button>
+          </div>
+          {renovar && (
+            <div className="d-fin-ren">
+              {renOk ? (
+                <p className="d-n">Propuesta de renovación por {renPlazo} meses enviada a {otraParte}. Maqueta: no se envía nada real.</p>
+              ) : (
+                <>
+                  <span className="d-n">Plazo de la renovación</span>
+                  <div className="d-seg">
+                    {[12, 24, 36].map((m) => (
+                      <button key={m} className={renPlazo === m ? "on" : ""} onClick={() => setRenPlazo(m)}>{m} meses</button>
+                    ))}
+                  </div>
+                  <button className="d-btn d-bt d-chico" onClick={() => setRenOk(true)}>Enviar propuesta</button>
+                </>
+              )}
+            </div>
+          )}
+        </div>
+      )}
       {selOk && sel !== null && (demo.months[sel] === "pen" || demo.months[sel] === "imp") && (
         <div className="d-pago-det d-sube" id="d-pago-det" role="region" aria-label={`Pago de ${MONTHS_LONG[sel]}`}>
           <div className="d-flex d-between">
@@ -965,7 +1019,7 @@ function Impago({ demo, set, next }: { demo: Demo; set: (d: Partial<Demo>) => vo
 }
 
 // ── 8B · Liquidación (mantener apretado) ────────────────────────────────────
-function Liquidar({ demo, set, next }: { demo: Demo; set: (d: Partial<Demo>) => void; next: () => void }) {
+function Liquidar({ demo, set, back }: { demo: Demo; set: (d: Partial<Demo>) => void; next: () => void; back: () => void }) {
   const people = usePeople();
   const [p, setP] = useState(demo.closed === "owner" ? 100 : 0);
   const timer = useRef<number | null>(null);
@@ -1017,7 +1071,7 @@ function Liquidar({ demo, set, next }: { demo: Demo; set: (d: Partial<Demo>) => 
       ) : (
         <div className="d-flex d-gap d-mt">
           <span className="d-tag d-tag-ok">Liquidada al propietario · una sola vez</span>
-          <button className="d-btn d-bb" onClick={next}>Ver el final feliz</button>
+          <button className="d-btn d-bb" onClick={back}>Volver a mi resumen</button>
         </div>
       )}
     </div>
@@ -1050,6 +1104,167 @@ const CARTERA = [
   { c: "ok", d: "Depto 4.º B", s: "Al día · 5 de 12 meses", t: "Al día" },
   { c: "ok", d: "Humboldt 1550, 3.º", s: "Al día · 9 de 12 meses", t: "Al día" },
 ];
+// Cartera de ejemplo de la inmobiliaria (alquiler en tUSD, garantía guardada, mes del contrato).
+const SITUACION = [
+  { c: "imp", cod: "GAR-0388", own: "Raúl V.", ini: "01/11/2026", pl: 24, d: "Belgrano 1820, 2.º A", inq: "Martín R.", alq: 680, gar: 1836, mes: 7, est: "2 impagos seguidos", t: "Atender" },
+  { c: "rev", cod: "GAR-0397", own: "Clara N.", ini: "01/02/2027", pl: 36, d: "Av. Rivadavia 640, 7.º C", inq: "Sofía L.", alq: 920, gar: 2484, mes: 4, est: "1 mes sin acreditar", t: "Avisado" },
+  { c: "pen", cod: "GAR-0421", own: "Hugo F.", ini: "—", pl: 24, d: "Gorriti 4410, PB", inq: "Diego P.", alq: 600, gar: 0, mes: 0, est: "Falta que acepte el propietario", t: "Pendiente" },
+  { c: "ok", cod: "GAR-0412", own: "Jorge", ini: "01/12/2026", pl: 24, d: "Depto 4.º B", inq: "Lucía", alq: 750, gar: 2025, mes: 6, est: "Al día", t: "Al día" },
+  { c: "ok", cod: "GAR-0365", own: "Pablo D.", ini: "01/08/2026", pl: 12, d: "Humboldt 1550, 3.º", inq: "Ana M.", alq: 1100, gar: 2970, mes: 9, est: "Al día", t: "Al día" },
+] as const;
+const HONORARIO = 0.05; // hipótesis: 5 % del alquiler por administrar
+// Valores del mes anterior (abril), de ejemplo, para mostrar la diferencia.
+const ABRIL = { activos: 3, garantias: 6345, alquileres: 3770, honor: 188.5 };
+function Delta({ now, prev, money = true }: { now: number; prev: number; money?: boolean }) {
+  const d = now - prev;
+  if (Math.abs(d) < 0.5) return <span className="d-delta igual">= sin cambios vs. abril</span>;
+  const sube = d > 0;
+  const n = money ? `${usd(Math.abs(d))} tUSD` : String(Math.abs(d));
+  return (
+    <span className={`d-delta ${sube ? "sube" : "baja"}`}>
+      <i aria-hidden="true">{sube ? "▲" : "▼"}</i>
+      <span className="d-sr">{sube ? "Subió" : "Bajó"}</span> {sube ? "+" : "−"}{n} vs. abril
+    </span>
+  );
+}
+
+function Situacion() {
+  const [informado, setInformado] = useState<Record<string, boolean>>({});
+  const [segui, setSegui] = useState<Record<string, boolean>>({ "Belgrano 1820, 2.º A": true });
+  const [aviso, setAviso] = useState("");
+  useEffect(() => {
+    if (!aviso) return;
+    const t = setTimeout(() => setAviso(""), 3200);
+    return () => clearTimeout(t);
+  }, [aviso]);
+  const activos = SITUACION.filter((r) => r.mes > 0);
+  const garantias = activos.reduce((a, r) => a + r.gar, 0);
+  const alquileres = activos.reduce((a, r) => a + r.alq, 0);
+  const honor = alquileres * HONORARIO;
+  const atender = SITUACION.filter((r) => r.c === "imp" || r.c === "rev").length;
+  return (
+    <div className="d-pad">
+      <div className="d-flex d-between">
+        <div className="d-flex d-gap">
+          <img className="d-av" src={PHOTO.inmo} alt="" />
+          <div>
+            <h1 className="d-h d-h-sm">Estado de situación</h1>
+            <p className="d-n">Mayo 2027 · {SITUACION.length} contratos · datos de ejemplo</p>
+          </div>
+        </div>
+      </div>
+      <div className="d-pago-res d-sit-res">
+        <div><span>Contratos activos</span><b>{activos.length} de {SITUACION.length}</b><Delta now={activos.length} prev={ABRIL.activos} money={false} /><small>{atender} para atender</small></div>
+        <div><span>Garantías guardadas</span><b>{usd(garantias)} tUSD</b><Delta now={garantias} prev={ABRIL.garantias} /><small>en Cardano · no las podés mover</small></div>
+        <div><span>Alquileres del mes</span><b>{usd(alquileres)} tUSD</b><Delta now={alquileres} prev={ABRIL.alquileres} /><small>de los contratos activos</small></div>
+        <div><span>Tus honorarios del mes</span><b>{usd(honor)} tUSD</b><Delta now={honor} prev={ABRIL.honor} /><small>hipótesis: 5 % del alquiler</small></div>
+      </div>
+      <div className="d-sit-tabla" role="table" aria-label="Contratos de la cartera">
+        <div className="d-sit-fila d-sit-cab" role="row">
+          <span role="columnheader">Contrato</span>
+          <span role="columnheader">Alquiler</span>
+          <span role="columnheader">Garantía</span>
+          <span role="columnheader">Avance</span>
+          <span role="columnheader">Honorarios</span>
+          <span role="columnheader">Estado</span>
+          <span role="columnheader"><span className="d-sr">Acciones</span></span>
+        </div>
+        {SITUACION.map((r) => (
+          <div key={r.d} className={`d-sit-fila ${segui[r.d] ? "segui" : ""}`} role="row">
+            <span role="cell" className="d-sit-dir">
+              <i className={`d-dot d-dot-${r.c}`} />
+              <span><b>{r.d}</b><small>{r.inq} · {r.est}</small></span>
+            </span>
+            <span role="cell">{usd(r.alq)}</span>
+            <span role="cell">{r.gar ? usd(r.gar) : "—"}</span>
+            <span role="cell">{r.mes ? `${r.mes} de 12` : "—"}</span>
+            <span role="cell">{r.mes ? usd(r.alq * HONORARIO) : "—"}</span>
+            <span role="cell"><span className={`d-tag d-tag-${r.c}`}>{r.t}</span></span>
+            <span role="cell" className="d-sit-acc">
+              <button
+                className="d-btn d-bb d-chico"
+                onClick={() => { setInformado({ ...informado, [r.d]: true }); setAviso(`Informe de ${r.d} enviado a ${r.inq} y al propietario (maqueta: no se envía nada).`); }}
+              >
+                {informado[r.d] ? "Informado ✓" : "Informar"}
+              </button>
+              <button
+                className={`d-btn d-chico ${segui[r.d] ? "d-bt" : "d-bb"}`}
+                aria-pressed={!!segui[r.d]}
+                onClick={() => setSegui({ ...segui, [r.d]: !segui[r.d] })}
+              >
+                {segui[r.d] ? "En seguimiento" : "Seguimiento"}
+              </button>
+            </span>
+          </div>
+        ))}
+      </div>
+      <p className="d-n d-mt">La inmobiliaria ve el estado y avisa a las partes. Nunca puede mover fondos. Direcciones y montos de ejemplo.</p>
+      {aviso && <div className="d-toast" role="status">{aviso}</div>}
+    </div>
+  );
+}
+
+function ReglasCartera() {
+  const [open, setOpen] = useState<string | null>(SITUACION[0].d);
+  const nota: Record<string, string> = {
+    imp: "Hay dos meses seguidos sin pagar: si 2 de 3 verificadores los acreditan y no hay disputa, el propietario puede cobrar el saldo guardado, una sola vez.",
+    rev: "Hay un mes sin acreditar. Solo no alcanza para cobrar: si el próximo se paga, vuelve a estar al día.",
+    pen: "La propuesta espera la firma del propietario. Hasta que firmen las dos partes, no hay depósito ni reglas activas.",
+    ok: "Al día. Si se cumple hasta el final, el saldo vuelve a quien alquila.",
+  };
+  return (
+    <div className="d-pad">
+      <div className="d-flex d-gap">
+        <img className="d-av" src={PHOTO.inmo} alt="" />
+        <div>
+          <h1 className="d-h d-h-sm">Reglas de cada contrato</h1>
+          <p className="d-n">Tocá un contrato para ver su acuerdo y sus reglas · datos de ejemplo</p>
+        </div>
+      </div>
+      <div className="d-cart">
+        {SITUACION.map((r) => {
+          const on = open === r.d;
+          const reglas = [
+            `Garantía de 3 meses: ${usd(r.alq * 3)} depositados, ${r.gar ? usd(r.gar) : usd(r.alq * 2.7)} guardados (cubre 2,7 meses).`,
+            `Si se cumple el contrato, el saldo vuelve a ${r.inq} al terminar.`,
+            `${r.own} cobra solo si faltan dos meses seguidos de alquiler, acreditados por 2 de 3 verificadores.`,
+            "Un solo mes sin pagar no alcanza. Cada pago cubre primero el mes más viejo.",
+            "Se cobra una sola vez y entero. Con una disputa abierta, la plata no se libera.",
+            "Inmobiliaria Sur no puede mover la plata por fuera de estas reglas.",
+          ];
+          return (
+            <div key={r.d} className={`d-cart-item ${on ? "on" : ""}`}>
+              <button className="d-cart-cab" aria-expanded={on} onClick={() => setOpen(on ? null : r.d)}>
+                <i className={`d-dot d-dot-${r.c}`} />
+                <span className="d-cart-tit"><b>{r.d}</b><small>{r.cod} · {r.inq} y {r.own}</small></span>
+                <span className={`d-tag d-tag-${r.c}`}>{r.t}</span>
+                <span className="d-cart-fl" aria-hidden="true">{on ? "–" : "+"}</span>
+              </button>
+              {on && (
+                <div className="d-cart-cuerpo">
+                  <p className={`d-cart-nota d-cart-nota-${r.c}`}>{nota[r.c]}</p>
+                  <div className="d-acuerdo">
+                    <div><span>Inicio</span><b>{r.ini}</b></div>
+                    <div><span>Plazo</span><b>{r.pl} meses</b></div>
+                    <div><span>Inquilino/a</span><b>{r.inq}</b></div>
+                    <div><span>Propietario/a</span><b>{r.own}</b></div>
+                    <div><span>Alquiler</span><b>{usd(r.alq)} tUSD</b></div>
+                    <div><span>Avance</span><b>{r.mes ? `mes ${r.mes} de ${r.pl}` : "sin empezar"}</b></div>
+                    <div className="d-ancho2"><span>Estado</span><b>{r.est}</b></div>
+                  </div>
+                  <ol className="d-reglas">
+                    {reglas.map((x) => <li key={x}>{x}</li>)}
+                  </ol>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 function Inmo() {
   return (
     <div className="d-pad">
@@ -1184,15 +1399,15 @@ const DASH: Record<ViewRole, Tab[]> = {
   ],
   inmobiliaria: [
     { id: "inmo", label: "Contratos" },
-    { id: "pagos", label: "Pagos" },
-    { id: "impago", label: "Reglas" },
+    { id: "situacion", label: "Estado de situación" },
+    { id: "cartera", label: "Reglas" },
   ],
 };
 const ROLE_LABEL: Record<ViewRole, string> = { inquilino: "Inquilino/a", propietario: "Propietario/a", inmobiliaria: "Inmobiliaria" };
 const isOnboard = (id: ScreenId) => id === "entrar" || id === "simular" || id === "aceptar" || id === "financiar";
 function roleForScreen(id: ScreenId, fallback: ViewRole): ViewRole {
   if (DASH[fallback].some((t) => t.id === id)) return fallback;
-  if (id === "inmo") return "inmobiliaria";
+  if (id === "inmo" || id === "situacion" || id === "cartera") return "inmobiliaria";
   if (id === "liquidar") return "propietario";
   return "inquilino";
 }
@@ -1383,13 +1598,15 @@ function GuidedDemoInner({
           <Financiar demo={demo} set={set} next={next} goChain={goChain} canSignReal={canSignReal} />
         )}
         {screen === "tablero" && <Tablero demo={demo} next={next} view={view} />}
-        {screen === "pagos" && <Pagos demo={demo} set={set} next={next} view={view} />}
+        {screen === "pagos" && <Pagos demo={demo} set={set} next={next} view={view} goEnd={() => { setView("inquilino"); setScreen("vuelve"); }} />}
         {screen === "impago" && <Impago demo={demo} set={set} next={next} />}
-        {screen === "liquidar" && <Liquidar demo={demo} set={set} next={next} />}
+        {screen === "liquidar" && <Liquidar demo={demo} set={set} next={next} back={() => { setView("propietario"); setScreen("tablero"); }} />}
         {screen === "vuelve" && <Vuelve set={set} back={() => setScreen("tablero")} />}
         {screen === "inmo" && <Inmo />}
+        {screen === "situacion" && <Situacion />}
+        {screen === "cartera" && <ReglasCartera />}
       </div>
-      {!onboarding && screen !== "vuelve" && screen !== "liquidar" && (
+      {!onboarding && view !== "inmobiliaria" && screen !== "vuelve" && screen !== "liquidar" && (
         <Reloj demo={demo} set={set} onEnd={() => { setView("inquilino"); setScreen("vuelve"); }} />
       )}
       {onboarding ? (
