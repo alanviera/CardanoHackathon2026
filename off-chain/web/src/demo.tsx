@@ -1171,7 +1171,10 @@ function GuidedDemoInner({
   const prev = () => {
     if (stepIdx > 0) setScreen(steps[stepIdx - 1].id);
   };
+  const [askReset, setAskReset] = useState(false);
   const reset = () => {
+    localStorage.removeItem(KEY);
+    setAskReset(false);
     setDemo(START);
     setView("inquilino");
     setScreen("entrar");
@@ -1238,6 +1241,7 @@ function GuidedDemoInner({
       )}
       {onboarding ? (
         <nav className="d-guion" aria-label="Pasos para empezar">
+          <button className="d-btn d-bb d-chico" onClick={() => setAskReset(true)}>Reiniciar</button>
           <ol>
             {steps.map((t, k) => (
               <li key={t.id}>
@@ -1259,8 +1263,22 @@ function GuidedDemoInner({
       ) : (
         <nav className="d-guion" aria-label="Demo">
           <span className="d-n">Tablero de {ROLE_LABEL[view].toLowerCase()} · datos de ejemplo</span>
-          <button className="d-btn d-bb d-chico" onClick={reset}>Empezar de nuevo</button>
+          <button className="d-btn d-bb d-chico" onClick={() => setAskReset(true)}>Empezar de nuevo</button>
         </nav>
+      )}
+      {askReset && (
+        <div className="d-modal-fondo" onClick={() => setAskReset(false)}>
+          <div className="d-modal" role="alertdialog" aria-modal="true" aria-labelledby="d-reset-t" onClick={(e) => e.stopPropagation()}>
+            <div className="d-modal-body">
+              <p className="d-s" id="d-reset-t">¿Reiniciar la demo y borrar todo?</p>
+              <p className="d-n">Se borran el rol, el nombre, la billetera conectada, los tildes, las firmas y los pagos simulados de este navegador. No se puede deshacer.</p>
+              <div className="d-flex d-gap d-mt">
+                <button className="d-btn d-bb" autoFocus onClick={() => setAskReset(false)}>Cancelar</button>
+                <button className="d-btn d-bt" onClick={reset}>Sí, borrar todo</button>
+              </div>
+            </div>
+          </div>
+        </div>
       )}
     </BackCtx.Provider>
     </PeopleCtx.Provider>
