@@ -454,7 +454,7 @@ export class GarantiaContract {
       throw new Error(
         `Un principal en ADA debe ser ≥ ${MIN_ADA_PRINCIPAL_LOVELACE / 1_000_000n} ₳: ` +
           "el UTxO de estado lleva el NFT y su lovelace ES el principal, así que por " +
-          "debajo del mínimo del ledger (min-ADA) la financiación se rechaza. Usá ≥ 2 ₳ " +
+          "debajo del mínimo del ledger (min-ADA) la financiación se rechaza. Usá ≥ 5 ₳ " +
           "o un token de prueba como principal.",
       );
     }
