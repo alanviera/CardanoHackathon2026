@@ -1402,7 +1402,7 @@ function Pagos({ demo, set, view, goEnd, goMedio }: { demo: Demo; set: (d: Parti
       {selOk && sel !== null && (demo.months[sel] === "pen" || demo.months[sel] === "imp") && (
         <div className="d-pago-det d-sube" id="d-pago-det" role="region" aria-label={`Pago de ${MONTHS_LONG[sel]}`}>
           <div className="d-flex d-between">
-            <b className="d-cap">Alquiler de {MONTHS_LONG[sel]}</b>
+            <b className="d-cap">{`Alquiler de ${MONTHS_LONG[sel]}`}</b>
             <button className="d-reloj-x" onClick={() => setSel(null)} aria-label="Cerrar el detalle">×</button>
           </div>
           <div className="d-pago-det-g">
@@ -1900,7 +1900,7 @@ function AdminReclamos() {
             <div key={r.id} className="d-cart-item d-recl">
               <div className="d-cart-cab" style={{ cursor: "default" }}>
                 <span className={`d-tag ${abierto ? "d-tag-imp" : "d-tag-ok"}`}>{abierto ? "Abierto" : "Resuelto"}</span>
-                <span className="d-cart-tit"><b>{r.motivo}</b><small>{r.id} · {r.cod} · {r.inmo} · lo abrió {r.de} · hace {r.dias} {r.dias === 1 ? "día" : "días"}</small></span>
+                <span className="d-cart-tit"><b>{r.motivo}</b><small>{`${r.id} · ${r.cod} · ${r.inmo} · lo abrió ${r.de} · hace ${r.dias} ${r.dias === 1 ? "día" : "días"}`}</small></span>
                 {abierto && <button className="d-btn d-bb d-chico" onClick={() => setPide(r)}>Resolver</button>}
               </div>
             </div>
@@ -2290,7 +2290,7 @@ function GuidedDemoInner({
             const txt = imp ? (
               <>Deuda · <b>{usd(imp * RENT)} tUSD</b></>
             ) : (
-              <>{owner ? "Próximo cobro" : "Próximo pago"} · {MONTHS_LONG[due]} · <b>vence en {dias} días</b></>
+              <>{owner ? "Próximo cobro" : "Próximo pago"} · {MONTHS_LONG[due]} · <b>{`vence en ${dias} días`}</b></>
             );
             const cls = `d-aviso ${imp ? "mal" : dias <= 3 ? "pronto" : ""}`;
             // En Pagos ya estás ahí: el aviso es solo informativo.
