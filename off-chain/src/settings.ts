@@ -54,8 +54,16 @@ export const PROPOSE_TTL_MS = 180_000;
  * local clock can while the next block is pending.
  */
 export async function chainTime(fetcher: IFetcher): Promise<number> {
-  const block = await fetcher.get("blocks/latest");
-  return Number(block.time) * 1000;
+  try {
+    const block = await fetcher.get("blocks/latest");
+    return Number(block.time) * 1000;
+  } catch (error) {
+    // Koios has no Blockfrost-style `blocks/latest`; its chain tip is `tip`.
+    const tip = await fetcher.get("tip").catch(() => undefined);
+    const time = Number(tip?.[0]?.block_time);
+    if (!Number.isFinite(time) || time <= 0) throw error;
+    return time * 1000;
+  }
 }
 
 /**
