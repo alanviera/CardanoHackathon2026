@@ -778,3 +778,5 @@ body { font-size: 17px; }
 
 .d-home { color: inherit; text-decoration: none; }
 .d-home:hover b { opacity: .85; }
+.d-admin-sub { font-size: 16px; margin: 8px 0 0; color: var(--d-tinta); }
+.d-admin-nota { margin: 2px 0 0; }
