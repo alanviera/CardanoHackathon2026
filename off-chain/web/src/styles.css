@@ -639,3 +639,79 @@ body { font-size: 17px; }
 .d-sit-acc .d-btn:first-child { width: 104px; }
 .d-sit-acc .d-btn:last-child { width: 136px; }
 @media (max-width: 900px) { .d-sit-acc { justify-content: flex-start; } }
+
+/* Menú de usuario */
+.d-barra .d-r { margin-left: auto; }
+.d-usu { position: relative; }
+.d-usu-btn { all: unset; cursor: pointer; display: flex; align-items: center; gap: 8px; padding: 4px 8px 4px 4px; border-radius: 99px; font-size: 14.5px; font-weight: 700; color: var(--d-tinta); }
+.d-usu-btn:hover, .d-usu-btn[aria-expanded="true"] { background: var(--d-crema); }
+.d-usu-btn:focus-visible { outline: 3px solid var(--d-arena); }
+.d-usu-btn img, .d-usu-cab img { width: 32px; height: 32px; border-radius: 50%; object-fit: cover; }
+.d-usu-btn i { font-style: normal; font-size: 11px; color: var(--d-t3); }
+.d-usu-menu { position: absolute; right: 0; top: calc(100% + 8px); width: 270px; background: #fff; border-radius: 14px; box-shadow: 0 0 0 1px var(--d-linea), 0 14px 34px rgba(17,20,18,.16); padding: 8px; z-index: 20; display: flex; flex-direction: column; animation: d-sube .18s ease both; }
+.d-usu-cab { display: flex; gap: 10px; align-items: center; padding: 8px; }
+.d-usu-cab img { width: 40px; height: 40px; }
+.d-usu-cab div { display: flex; flex-direction: column; }
+.d-usu-cab small { color: var(--d-t3); font-size: 13px; }
+.d-usu-bill { margin: 2px 8px 6px; padding: 8px 10px; border-radius: 10px; background: var(--d-crema); display: flex; flex-direction: column; font-size: 13.5px; }
+.d-usu-bill span { color: var(--d-t3); font-size: 12px; }
+.d-usu-menu button { all: unset; cursor: pointer; padding: 9px 10px; border-radius: 8px; font-size: 14.5px; font-weight: 600; color: var(--d-tinta); }
+.d-usu-menu button:hover, .d-usu-menu button:focus-visible { background: var(--d-crema); }
+.d-usu-menu button.salir { color: var(--d-rojo); border-top: 1px solid var(--d-linea); border-radius: 0 0 8px 8px; margin-top: 4px; }
+.d-conf-fila { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 0; font-size: 15px; }
+.d-conf-fila input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--d-t); }
+.d-conf-fila .d-seg button:disabled { opacity: .4; cursor: not-allowed; }
+@media (max-width: 760px) { .d-usu-btn span { display: none; } }
+
+/* Notificaciones */
+.d-campana { all: unset; cursor: pointer; position: relative; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; color: var(--d-t2); }
+.d-campana:hover, .d-campana[aria-expanded="true"] { background: var(--d-crema); color: var(--d-tinta); }
+.d-campana:focus-visible { outline: 3px solid var(--d-arena); }
+.d-campana-n { position: absolute; top: 3px; right: 2px; min-width: 17px; height: 17px; border-radius: 99px; background: var(--d-t); color: #fff; font-size: 11px; font-weight: 800; display: grid; place-items: center; padding: 0 4px; box-shadow: 0 0 0 2px #fff; }
+.d-notis { width: 360px; max-height: 70vh; overflow: auto; }
+.d-notis-cab { padding: 6px 8px 8px; }
+.d-notis-cab .d-link { font-size: 13px; }
+.d-usu-menu .d-noti { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; align-items: start; padding: 10px; border-top: 1px solid var(--d-linea); border-radius: 0; }
+.d-noti .d-tag { grid-row: span 2; font-size: 12px; }
+.d-noti-txt { font-size: 14px; font-weight: 600; line-height: 1.35; }
+.d-noti small { color: var(--d-t3); font-size: 12px; font-weight: 500; }
+.d-noti.nueva { background: #FFFBF5; }
+.d-noti.nueva .d-noti-txt { font-weight: 800; }
+@media (max-width: 760px) { .d-notis { position: fixed; left: 8px; right: 8px; top: 64px; width: auto; } }
+
+/* Encabezado y pie fijos: solo se desplaza el contenido */
+.d-app { height: 100vh; min-height: 0; overflow: hidden; padding-bottom: 64px; box-sizing: border-box; }
+.d-app > .d-frame { height: 100%; min-height: 0; }
+.d-app .d-frame > .d-scroll { flex: 1; min-height: 0; overflow-y: auto; max-width: none; width: 100%; margin: 0; animation: none; }
+.d-scroll-in { max-width: 1120px; margin: 0 auto; animation: d-sube .4s ease both; }
+.d-scroll-in > .d-final { min-height: 100%; }
+
+/* Idioma */
+.d-idioma button { padding: 4px 9px; font-size: 12.5px; }
+
+/* Billetera: lista sobria */
+.d-bil { max-width: 400px; padding: 0; }
+.d-bil-cab { display: flex; align-items: center; justify-content: space-between; padding: 16px 18px 10px; }
+.d-bil-cab .d-s { margin: 0; }
+.d-bil-x { all: unset; cursor: pointer; font-size: 22px; line-height: 1; color: var(--d-t3); width: 28px; height: 28px; display: grid; place-items: center; border-radius: 6px; }
+.d-bil-x:hover { background: var(--d-crema); color: var(--d-tinta); }
+.d-bil-lista { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--d-linea); }
+.d-bil-lista li { display: flex; align-items: center; gap: 12px; padding: 12px 18px; border-bottom: 1px solid var(--d-linea); }
+.d-bil-ini { width: 32px; height: 32px; border-radius: 8px; background: var(--d-crema); display: grid; place-items: center; font-weight: 800; color: var(--d-t2); }
+.d-bil-nom { flex: 1; display: flex; flex-direction: column; }
+.d-bil-nom small { color: var(--d-t3); font-size: 13px; }
+.d-bil-pie { margin: 0; padding: 10px 18px 14px; font-size: 13px; }
+
+/* Administración */
+.d-admin-filtro { margin: 14px 0 0; align-items: center; }
+.d-admin-filtro select { font: inherit; padding: 6px 10px; border: 1px solid var(--d-linea); border-radius: 8px; background: #fff; }
+.d-admin-tabla .d-sit-fila { grid-template-columns: 2.2fr 1.3fr .8fr .8fr .8fr 1fr; }
+.d-admin-inmos .d-sit-fila { grid-template-columns: 2fr .8fr .9fr .7fr .7fr .9fr 1fr; }
+.d-recl .d-cart-tit b { font-weight: 700; }
+
+/* Franja legal fija sobre el pie; el reproductor de meses queda por encima de ambos */
+.d-app { padding-bottom: 94px; }
+.d-app > .d-foot { position: fixed; left: 0; right: 0; bottom: 64px; z-index: 6; height: 30px; box-sizing: border-box; padding: 0 20px; display: flex; align-items: center; justify-content: center; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-top: 1px solid var(--d-linea); }
+.d-app > .d-foot > * { overflow: hidden; text-overflow: ellipsis; }
+.d-reloj { bottom: 110px; max-height: calc(100vh - 60px - 52px - 110px - 12px); overflow: auto; }
+@media (max-width: 760px) { .d-reloj { bottom: 104px; } }

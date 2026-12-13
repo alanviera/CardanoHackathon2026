@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { Component, createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import type { ConnectedWallet } from "./wallet.js";
+import { getLang, iniciarIdioma, setLang, type Lang } from "./i18n.js";
 
 // ── Numbers of the example (Alan's spec 3) ───────────────────────────────────
 export const RENT = 750;
@@ -112,6 +113,9 @@ export const SCREENS = [
   { id: "inmo", n: 10, title: "Inmobiliaria", who: "Inmobiliaria Sur" },
   { id: "situacion", n: 11, title: "Estado de situación", who: "Inmobiliaria Sur" },
   { id: "cartera", n: 12, title: "Reglas por contrato", who: "Inmobiliaria Sur" },
+  { id: "admin", n: 13, title: "Vista general", who: "Administración" },
+  { id: "admin-inmos", n: 14, title: "Inmobiliarias", who: "Administración" },
+  { id: "admin-reclamos", n: 15, title: "Reclamos", who: "Administración" },
 ] as const;
 export type ScreenId = (typeof SCREENS)[number]["id"];
 
@@ -628,6 +632,234 @@ function Tablero({ demo, next, view }: { demo: Demo; next: () => void; view: Vie
         <Row k="Fin del contrato" v={finDe(demo.plazo)} />
         <button className="d-btn d-bt d-mt" onClick={next}>{owner ? "Ver los pagos" : "Ver mis pagos"}</button>
       </div>
+    </div>
+  );
+}
+
+// ── Notificaciones: impagos, vencimientos, reclamos, renovación, finalización ──
+type Noti = { id: string; tipo: "imp" | "rev" | "pen" | "ok"; tag: string; txt: string; cuando: string; ir: ScreenId };
+function notisDe(demo: Demo, rol: ViewRole, p: People): Noti[] {
+  const n: Noti[] = [];
+  const imp = demo.months.filter((m) => m === "imp").length;
+  const due = demo.months.indexOf("pen");
+  if (rol === "inmobiliaria") {
+    n.push({ id: "i1", tipo: "imp", tag: "Impago", txt: "Belgrano 1820, 2.º A: dos meses seguidos sin pagar. La liquidación se puede habilitar.", cuando: "hoy", ir: "situacion" });
+    n.push({ id: "i2", tipo: "rev", tag: "Reclamo", txt: "Av. Rivadavia 640: Sofía L. abrió una disputa por el pago de abril.", cuando: "ayer", ir: "cartera" });
+    n.push({ id: "i3", tipo: "pen", tag: "Propuesta", txt: "Gorriti 4410: falta que el propietario acepte.", cuando: "hace 2 días", ir: "inmo" });
+    n.push({ id: "i4", tipo: "ok", tag: "Renovación", txt: "Humboldt 1550: vence en 3 meses. Podés proponer la renovación.", cuando: "hace 3 días", ir: "situacion" });
+    return n;
+  }
+  const yo = rol === "inquilino";
+  if (imp) n.push({ id: "imp", tipo: "imp", tag: "Impago", txt: yo ? `Tenés ${imp} ${imp === 1 ? "mes impago" : "meses impagos"}. Con dos seguidos, el dueño puede cobrar la garantía.` : `${p.tenant} tiene ${imp} ${imp === 1 ? "mes impago" : "meses impagos"}.`, cuando: "hoy", ir: "pagos" });
+  if (due >= 0) n.push({ id: "vto", tipo: "rev", tag: "Vencimiento", txt: yo ? `El alquiler de ${MONTHS_LONG[due]} vence en 6 días.` : `El alquiler de ${MONTHS_LONG[due]} vence en 6 días.`, cuando: "hoy", ir: "pagos" });
+  if (demo.closed === "tenant") n.push({ id: "fin", tipo: "ok", tag: "Finalización", txt: yo ? "Contrato finalizado: volvieron 2.025 tUSD a tu billetera." : `Contrato finalizado: el saldo volvió a ${p.tenant}.`, cuando: "recién", ir: "pagos" });
+  else if (demo.months.every((m) => m === "ent")) n.push({ id: "cum", tipo: "ok", tag: "Finalización", txt: "Contrato cumplido: ya se puede finalizar y devolver la garantía.", cuando: "hoy", ir: "pagos" });
+  n.push({ id: "ren", tipo: "pen", tag: "Renovación", txt: yo ? `${p.owner} te propone renovar por 24 meses.` : `Podés proponer a ${p.tenant} la renovación del contrato.`, cuando: "hace 2 días", ir: "pagos" });
+  n.push({ id: "acp", tipo: "ok", tag: "Firmas", txt: yo ? `${p.owner} aceptó la propuesta GAR-0412.` : `${p.tenant} firmó y depositó la garantía.`, cuando: "28/11", ir: "impago" });
+  return n;
+}
+function Campana({ demo, rol, go }: { demo: Demo; rol: ViewRole; go: (s: ScreenId) => void }) {
+  const p = usePeople();
+  const [abierto, setAbierto] = useState(false);
+  const [leidas, setLeidas] = useState<Record<string, boolean>>({});
+  const ref = useRef<HTMLDivElement>(null);
+  const lista = notisDe(demo, rol, p);
+  const sinLeer = lista.filter((x) => !leidas[x.id]).length;
+  useEffect(() => {
+    if (!abierto) return;
+    const f = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setAbierto(false); };
+    const k = (e: KeyboardEvent) => e.key === "Escape" && setAbierto(false);
+    document.addEventListener("mousedown", f);
+    window.addEventListener("keydown", k);
+    return () => { document.removeEventListener("mousedown", f); window.removeEventListener("keydown", k); };
+  }, [abierto]);
+  return (
+    <div className="d-usu" ref={ref}>
+      <button className="d-campana" onClick={() => setAbierto(!abierto)} aria-expanded={abierto} aria-haspopup="true" aria-label={`Notificaciones${sinLeer ? `, ${sinLeer} sin leer` : ""}`}>
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" /><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+        </svg>
+        {sinLeer > 0 && <span className="d-campana-n">{sinLeer}</span>}
+      </button>
+      {abierto && (
+        <div className="d-usu-menu d-notis" role="region" aria-label="Notificaciones">
+          <div className="d-flex d-between d-notis-cab">
+            <b>Notificaciones</b>
+            {sinLeer > 0 && (
+              <button className="d-link" onClick={() => setLeidas(Object.fromEntries(lista.map((x) => [x.id, true])))}>Marcar todo como leído</button>
+            )}
+          </div>
+          {lista.map((x) => (
+            <button
+              key={x.id}
+              className={`d-noti ${leidas[x.id] ? "" : "nueva"}`}
+              onClick={() => { setLeidas({ ...leidas, [x.id]: true }); setAbierto(false); go(x.ir); }}
+            >
+              <span className={`d-tag d-tag-${x.tipo}`}>{x.tag}</span>
+              <span className="d-noti-txt">{x.txt}</span>
+              <small>{x.cuando}</small>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── Selector de idioma (fuera de la configuración) ──
+function Idioma() {
+  const [l, setL] = useState<Lang>(getLang());
+  useEffect(() => { iniciarIdioma(); }, []);
+  return (
+    <div className="d-seg d-idioma" role="group" aria-label="Idioma" data-no-t>
+      {(["ES", "EN", "PT"] as Lang[]).map((x) => (
+        <button key={x} className={l === x ? "on" : ""} aria-pressed={l === x} onClick={() => { setL(x); setLang(x); }}>{x}</button>
+      ))}
+    </div>
+  );
+}
+
+// ── Menú de usuario: avatar, billetera, configuración, ingresar y cerrar sesión ──
+function Usuario({ demo, set, rol, nombre, onIngresar, onSalir }: {
+  demo: Demo; set: (d: Partial<Demo>) => void; rol: ViewRole | null; nombre: string;
+  onIngresar: (w: "Eternl" | "Lace") => void; onSalir: () => void;
+}) {
+  const [menu, setMenu] = useState(false);
+  const [modal, setModal] = useState<"" | "conf" | "salir" | "ingresar" | "billetera">("");
+  const [conf, setConf] = useState({ avisos: true, dias: 3, moneda: "USD" });
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!menu) return;
+    const f = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setMenu(false); };
+    const k = (e: KeyboardEvent) => e.key === "Escape" && setMenu(false);
+    document.addEventListener("mousedown", f);
+    window.addEventListener("keydown", k);
+    return () => { document.removeEventListener("mousedown", f); window.removeEventListener("keydown", k); };
+  }, [menu]);
+  const foto = rol === "propietario" ? PHOTO.jorge : rol === "inmobiliaria" ? PHOTO.inmo : PHOTO.lucia;
+  const conectada = demo.wallet === "Eternl" || demo.wallet === "Lace";
+  const abrir = (m: typeof modal) => { setMenu(false); setModal(m); };
+  if (!rol)
+    return (
+      <>
+        <button className="d-btn d-bb d-chico d-ingresar" onClick={() => setModal("ingresar")}>Ingresar</button>
+        {modal === "ingresar" && createPortal(
+          <div className="d-modal-fondo" onClick={() => setModal("")}>
+            <div className="d-modal" role="dialog" aria-modal="true" aria-labelledby="d-ing-t" onClick={(e) => e.stopPropagation()}>
+              <div className="d-modal-body">
+                <p className="d-s" id="d-ing-t">Ingresar a tu garantía</p>
+                <p className="d-n">Tu cuenta es tu billetera: no hay contraseña. Maqueta: entrás como Lucía con datos de ejemplo.</p>
+                {(["Eternl", "Lace"] as const).map((w) => (
+                  <button key={w} className="d-btn d-bb d-wide" onClick={() => { setModal(""); onIngresar(w); }}>Ingresar con {w}</button>
+                ))}
+                <button className="d-btn d-bb d-wide d-link-btn" onClick={() => setModal("")}>Cancelar</button>
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
+      </>
+    );
+  return (
+    <div className="d-usu" ref={ref}>
+      <button className="d-usu-btn" onClick={() => setMenu(!menu)} aria-expanded={menu} aria-haspopup="menu" aria-label={`Cuenta de ${nombre}`}>
+        <img src={foto} alt="" />
+        <i aria-hidden="true">▾</i>
+      </button>
+      {menu && (
+        <div className="d-usu-menu" role="menu">
+          <div className="d-usu-cab">
+            <img src={foto} alt="" />
+            <div><b>{nombre}</b><small>{ROLE_LABEL[rol]}</small></div>
+          </div>
+          <div className="d-usu-bill">
+            <span>Billetera</span>
+            {conectada ? (
+              <b>{demo.wallet} · addr_test1…9k2f</b>
+            ) : (
+              <b className="d-n">Sin conectar</b>
+            )}
+          </div>
+          <button role="menuitem" onClick={() => abrir("billetera")}>{conectada ? "Cambiar o desconectar billetera" : "Conectar billetera"}</button>
+          <button role="menuitem" onClick={() => abrir("conf")}>Configuración</button>
+          <button role="menuitem" className="salir" onClick={() => abrir("salir")}>Cerrar sesión</button>
+        </div>
+      )}
+      {modal === "billetera" && createPortal(
+        <div className="d-modal-fondo" onClick={() => setModal("")}>
+          <div className="d-modal d-bil" role="dialog" aria-modal="true" aria-labelledby="d-bil-t" onClick={(e) => e.stopPropagation()}>
+            <div className="d-bil-cab">
+              <p className="d-s" id="d-bil-t">Billetera</p>
+              <button className="d-bil-x" aria-label="Cerrar" onClick={() => setModal("")}>×</button>
+            </div>
+            <ul className="d-bil-lista">
+              {(["Eternl", "Lace"] as const).map((w) => {
+                const on = demo.wallet === w;
+                return (
+                  <li key={w}>
+                    <span className="d-bil-ini" aria-hidden="true">{w[0]}</span>
+                    <span className="d-bil-nom">
+                      <b>{w}</b>
+                      <small>{on ? "Conectada · addr_test1…9k2f" : "Sin conectar"}</small>
+                    </span>
+                    {on ? (
+                      <button className="d-link" onClick={() => { set({ wallet: "" }); setModal(""); }}>Desconectar</button>
+                    ) : (
+                      <button className="d-link" onClick={() => { set({ wallet: w }); setModal(""); }}>Conectar</button>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+            <p className="d-n d-bil-pie">Maqueta: no se conecta nada real.</p>
+          </div>
+        </div>,
+        document.body,
+      )}
+      {modal === "conf" && createPortal(
+        <div className="d-modal-fondo" onClick={() => setModal("")}>
+          <div className="d-modal" role="dialog" aria-modal="true" aria-labelledby="d-conf2-t" onClick={(e) => e.stopPropagation()}>
+            <div className="d-modal-body">
+              <p className="d-s" id="d-conf2-t">Configuración</p>
+              <label className="d-conf-fila">
+                <span>Avisos de vencimiento por mail</span>
+                <input type="checkbox" checked={conf.avisos} onChange={(e) => setConf({ ...conf, avisos: e.target.checked })} />
+              </label>
+              <div className="d-conf-fila">
+                <span>Avisar antes</span>
+                <div className="d-seg">
+                  {[1, 3, 5].map((d) => (
+                    <button key={d} className={conf.dias === d ? "on" : ""} disabled={!conf.avisos} onClick={() => setConf({ ...conf, dias: d })}>{d} {d === 1 ? "día" : "días"}</button>
+                  ))}
+                </div>
+              </div>
+              <div className="d-conf-fila">
+                <span>Mostrar montos en</span>
+                <div className="d-seg">
+                  {["USD", "ARS"].map((x) => (
+                    <button key={x} className={conf.moneda === x ? "on" : ""} onClick={() => setConf({ ...conf, moneda: x })}>{x}</button>
+                  ))}
+                </div>
+              </div>
+              <p className="d-n">Maqueta: estas preferencias no cambian nada todavía.</p>
+              <div className="d-flex d-gap d-mt">
+                <button className="d-btn d-bb" onClick={() => setModal("")}>Cancelar</button>
+                <button className="d-btn d-bt" onClick={() => setModal("")}>Guardar</button>
+              </div>
+            </div>
+          </div>
+        </div>,
+        document.body,
+      )}
+      {modal === "salir" && (
+        <Confirmar
+          title="¿Cerrar sesión?"
+          text="Se desconecta tu billetera y volvés al inicio. Los datos de ejemplo de este navegador se borran."
+          ok="Sí, cerrar sesión"
+          onOk={() => { setModal(""); onSalir(); }}
+          onCancel={() => setModal("")}
+        />
+      )}
     </div>
   );
 }
@@ -1263,6 +1495,145 @@ function Situacion() {
   );
 }
 
+// ── Administración general: ve todas las inmobiliarias, contratos y reclamos ──
+const INMOS = [
+  { n: "Inmobiliaria Sur", ciudad: "CABA", contratos: 5, fondos: 9315, impagos: 1, reclamos: 1, alta: "03/2026" },
+  { n: "Estudio Norte", ciudad: "Rosario", contratos: 8, fondos: 15840, impagos: 0, reclamos: 0, alta: "05/2026" },
+  { n: "Propiedades Centro", ciudad: "Córdoba", contratos: 3, fondos: 4590, impagos: 1, reclamos: 1, alta: "08/2026" },
+  { n: "Rentas del Valle", ciudad: "Viedma", contratos: 2, fondos: 2700, impagos: 0, reclamos: 0, alta: "10/2026" },
+];
+const TODOS = [
+  ...SITUACION.map((r) => ({ ...r, inmo: "Inmobiliaria Sur" })),
+  { c: "ok", cod: "GAR-0402", own: "Elena S.", d: "Bv. Oroño 1200, 5.º", inq: "Tomás G.", alq: 820, gar: 2214, mes: 3, pl: 24, t: "Al día", inmo: "Estudio Norte" },
+  { c: "ok", cod: "GAR-0409", own: "Marcos B.", d: "Pellegrini 455, 2.º", inq: "Julia K.", alq: 700, gar: 1890, mes: 8, pl: 12, t: "Al día", inmo: "Estudio Norte" },
+  { c: "imp", cod: "GAR-0377", own: "Inés T.", d: "Colón 980, 1.º", inq: "Ramiro P.", alq: 560, gar: 1512, mes: 10, pl: 24, t: "Atender", inmo: "Propiedades Centro" },
+  { c: "ok", cod: "GAR-0418", own: "Luis A.", d: "Buenos Aires 77", inq: "Paula V.", alq: 500, gar: 1350, mes: 2, pl: 24, t: "Al día", inmo: "Rentas del Valle" },
+];
+const RECLAMOS = [
+  { id: "R-031", cod: "GAR-0397", inmo: "Inmobiliaria Sur", de: "Sofía L.", motivo: "Dice que pagó abril y no figura acreditado.", dias: 1, est: "Abierto" },
+  { id: "R-028", cod: "GAR-0377", inmo: "Propiedades Centro", de: "Inés T.", motivo: "Pide liquidar la garantía por dos meses impagos.", dias: 4, est: "Abierto" },
+  { id: "R-019", cod: "GAR-0365", inmo: "Inmobiliaria Sur", de: "Ana M.", motivo: "Pago en pesos acreditado con otra cotización.", dias: 18, est: "Resuelto" },
+];
+function AdminCab({ titulo, sub }: { titulo: string; sub: string }) {
+  return (
+    <div>
+      <h1 className="d-h d-h-sm">{titulo}</h1>
+      <p className="d-n">{sub}</p>
+    </div>
+  );
+}
+function AdminGeneral() {
+  const [filtro, setFiltro] = useState("Todas");
+  const lista = TODOS.filter((r) => filtro === "Todas" || r.inmo === filtro);
+  const fondos = INMOS.reduce((a, b) => a + b.fondos, 0);
+  return (
+    <div className="d-pad">
+      <AdminCab titulo="Vista general" sub="Mayo 2027 · todas las inmobiliarias · datos de ejemplo" />
+      <div className="d-pago-res d-sit-res">
+        <div><span>Contratos totales</span><b>{TODOS.length}</b><small>en {INMOS.length} inmobiliarias</small></div>
+        <div><span>Fondos en garantía</span><b>{usd(fondos)} tUSD</b><small>en Cardano · nadie los puede mover</small></div>
+        <div><span>Impagos abiertos</span><b>{TODOS.filter((r) => r.c === "imp").length}</b><small>2 meses seguidos</small></div>
+        <div><span>Reclamos abiertos</span><b>{RECLAMOS.filter((r) => r.est === "Abierto").length}</b><small>Verificadores: 3 activos</small></div>
+      </div>
+      <div className="d-flex d-gap d-admin-filtro">
+        <span className="d-n">Inmobiliaria</span>
+        <select value={filtro} onChange={(e) => setFiltro(e.target.value)} aria-label="Filtrar por inmobiliaria">
+          <option>Todas</option>
+          {INMOS.map((i) => <option key={i.n}>{i.n}</option>)}
+        </select>
+      </div>
+      <div className="d-sit-tabla d-admin-tabla" role="table" aria-label="Todos los contratos">
+        <div className="d-sit-fila d-sit-cab" role="row">
+          <span role="columnheader">Contrato</span><span role="columnheader">Inmobiliaria</span><span role="columnheader">Alquiler</span>
+          <span role="columnheader">Garantía</span><span role="columnheader">Avance</span><span role="columnheader">Estado</span>
+        </div>
+        {lista.map((r) => (
+          <div key={r.cod} className="d-sit-fila" role="row">
+            <span role="cell" className="d-sit-dir"><i className={`d-dot d-dot-${r.c}`} /><span><b>{r.d}</b><small>{r.cod} · {r.inq} y {r.own}</small></span></span>
+            <span role="cell">{r.inmo}</span>
+            <span role="cell">{usd(r.alq)}</span>
+            <span role="cell">{r.gar ? usd(r.gar) : "—"}</span>
+            <span role="cell">{r.mes ? `${r.mes} de ${r.pl}` : "—"}</span>
+            <span role="cell"><span className={`d-tag d-tag-${r.c}`}>{r.t}</span></span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+function AdminInmos() {
+  const [pausa, setPausa] = useState<Record<string, boolean>>({});
+  const [pide, setPide] = useState<string | null>(null);
+  return (
+    <div className="d-pad">
+      <AdminCab titulo="Inmobiliarias" sub="Altas, cartera y estado de cada una · datos de ejemplo" />
+      <div className="d-sit-tabla d-admin-inmos" role="table" aria-label="Inmobiliarias">
+        <div className="d-sit-fila d-sit-cab" role="row">
+          <span role="columnheader">Inmobiliaria</span><span role="columnheader">Contratos</span><span role="columnheader">Fondos</span>
+          <span role="columnheader">Impagos</span><span role="columnheader">Reclamos</span><span role="columnheader">Estado</span><span role="columnheader"><span className="d-sr">Acciones</span></span>
+        </div>
+        {INMOS.map((i) => {
+          const p = pausa[i.n];
+          return (
+            <div key={i.n} className="d-sit-fila" role="row">
+              <span role="cell" className="d-sit-dir"><span><b>{i.n}</b><small>{i.ciudad} · desde {i.alta}</small></span></span>
+              <span role="cell">{i.contratos}</span>
+              <span role="cell">{usd(i.fondos)}</span>
+              <span role="cell">{i.impagos}</span>
+              <span role="cell">{i.reclamos}</span>
+              <span role="cell"><span className={`d-tag ${p ? "d-tag-pen" : "d-tag-ok"}`}>{p ? "Pausada" : "Activa"}</span></span>
+              <span role="cell" className="d-sit-acc"><button className="d-btn d-bb d-chico" onClick={() => setPide(i.n)}>{p ? "Reanudar" : "Pausar"}</button></span>
+            </div>
+          );
+        })}
+      </div>
+      <p className="d-n">Pausar impide armar propuestas nuevas. Los contratos vigentes y su plata siguen sus reglas en Cardano.</p>
+      {pide && (
+        <Confirmar
+          title={pausa[pide] ? `¿Reanudar ${pide}?` : `¿Pausar ${pide}?`}
+          text={pausa[pide] ? "Vuelve a poder armar propuestas nuevas." : "No va a poder armar propuestas nuevas. Los contratos vigentes no cambian y nadie puede mover la plata guardada."}
+          ok={pausa[pide] ? "Sí, reanudar" : "Sí, pausar"}
+          onOk={() => { setPausa({ ...pausa, [pide]: !pausa[pide] }); setPide(null); }}
+          onCancel={() => setPide(null)}
+        />
+      )}
+    </div>
+  );
+}
+function AdminReclamos() {
+  const [est, setEst] = useState<Record<string, string>>(Object.fromEntries(RECLAMOS.map((r) => [r.id, r.est])));
+  const [pide, setPide] = useState<(typeof RECLAMOS)[number] | null>(null);
+  return (
+    <div className="d-pad">
+      <AdminCab titulo="Reclamos" sub="Disputas abiertas por inquilinos o propietarios · datos de ejemplo" />
+      <div className="d-cart">
+        {RECLAMOS.map((r) => {
+          const abierto = est[r.id] === "Abierto";
+          return (
+            <div key={r.id} className="d-cart-item d-recl">
+              <div className="d-cart-cab" style={{ cursor: "default" }}>
+                <span className={`d-tag ${abierto ? "d-tag-imp" : "d-tag-ok"}`}>{abierto ? "Abierto" : "Resuelto"}</span>
+                <span className="d-cart-tit"><b>{r.motivo}</b><small>{r.id} · {r.cod} · {r.inmo} · lo abrió {r.de} · hace {r.dias} {r.dias === 1 ? "día" : "días"}</small></span>
+                {abierto && <button className="d-btn d-bb d-chico" onClick={() => setPide(r)}>Resolver</button>}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <p className="d-n">Mientras un reclamo está abierto, la garantía de ese contrato no se libera.</p>
+      {pide && (
+        <Confirmar
+          title={`¿Marcar ${pide.id} como resuelto?`}
+          text={<>Se avisa a las partes de {pide.cod} y la garantía vuelve a seguir sus reglas normales.</>}
+          ok="Sí, resolver"
+          onOk={() => { setEst({ ...est, [pide.id]: "Resuelto" }); setPide(null); }}
+          onCancel={() => setPide(null)}
+        />
+      )}
+    </div>
+  );
+}
+
 function ReglasCartera() {
   const [open, setOpen] = useState<string | null>(SITUACION[0].d);
   const nota: Record<string, string> = {
@@ -1426,7 +1797,7 @@ function Reloj({ demo, set, onEnd }: { demo: Demo; set: (d: Partial<Demo>) => vo
 
 // ── Guided demo shell ───────────────────────────────────────────────────────
 // Pasos numerados solo al inicio (según el rol). Después, un tablero con pestañas por rol.
-type ViewRole = Exclude<Role, "">;
+type ViewRole = Exclude<Role, ""> | "admin";
 type Tab = { id: ScreenId; label: string };
 const ONBOARD: Record<ViewRole, Tab[]> = {
   inquilino: [
@@ -1444,6 +1815,7 @@ const ONBOARD: Record<ViewRole, Tab[]> = {
     { id: "simular", label: "Armar propuesta" },
     { id: "aceptar", label: "Enviar" },
   ],
+  admin: [{ id: "entrar", label: "Entrar" }],
 };
 const DASH: Record<ViewRole, Tab[]> = {
   inquilino: [
@@ -1461,12 +1833,18 @@ const DASH: Record<ViewRole, Tab[]> = {
     { id: "situacion", label: "Estado de situación" },
     { id: "cartera", label: "Reglas" },
   ],
+  admin: [
+    { id: "admin", label: "Vista general" },
+    { id: "admin-inmos", label: "Inmobiliarias" },
+    { id: "admin-reclamos", label: "Reclamos" },
+  ],
 };
-const ROLE_LABEL: Record<ViewRole, string> = { inquilino: "Inquilino/a", propietario: "Propietario/a", inmobiliaria: "Inmobiliaria" };
+const ROLE_LABEL: Record<ViewRole, string> = { inquilino: "Inquilino/a", propietario: "Propietario/a", inmobiliaria: "Inmobiliaria", admin: "Administración" };
 const isOnboard = (id: ScreenId) => id === "entrar" || id === "simular" || id === "aceptar" || id === "financiar";
 function roleForScreen(id: ScreenId, fallback: ViewRole): ViewRole {
   if (DASH[fallback].some((t) => t.id === id)) return fallback;
   if (id === "inmo" || id === "situacion" || id === "cartera") return "inmobiliaria";
+  if (id === "admin" || id === "admin-inmos" || id === "admin-reclamos") return "admin";
   if (id === "liquidar") return "propietario";
   return "inquilino";
 }
@@ -1585,7 +1963,7 @@ function GuidedDemoInner({
     setScreen("entrar");
   };
 
-  const personOf = (r: ViewRole) => (r === "inquilino" ? people.tenant : r === "propietario" ? people.owner : people.agency);
+  const personOf = (r: ViewRole) => (r === "inquilino" ? people.tenant : r === "propietario" ? people.owner : r === "admin" ? "Administrador" : people.agency);
   const who = screen === "entrar" ? "Bienvenida" : onboarding ? personOf(startRole) : personOf(view);
 
   return (
@@ -1594,7 +1972,6 @@ function GuidedDemoInner({
       <div className="d-frame" key={screen}>
         <div className="d-barra">
           <b><Key size={20} /> Garantía <small>en Cardano</small></b>
-          <span>{who}</span>
           {demo.funded && (onboarding ? startRole : view) === "inquilino" && (
             <span className="d-ahorro" title="Lo que tenés guardado y vuelve a vos al terminar el contrato">
               Mi ahorro · <b>USD 2.025</b>
@@ -1623,6 +2000,20 @@ function GuidedDemoInner({
             );
           })()}
           <span className="d-r">Red de prueba · datos de ejemplo</span>
+          <Idioma />
+          {demo.role && <Campana demo={demo} rol={onboarding ? startRole : view} go={(x) => { setView(roleForScreen(x, view)); setScreen(x); }} />}
+          <Usuario
+            demo={demo}
+            set={set}
+            rol={demo.role ? (onboarding ? startRole : view) : null}
+            nombre={demo.role ? (onboarding ? personOf(startRole) : personOf(view)) : ""}
+            onIngresar={(w) => {
+              set({ role: "inquilino", name: "Lucía", wallet: w, accepted: true, funded: true, ownerOk: true });
+              setView("inquilino");
+              setScreen("tablero");
+            }}
+            onSalir={reset}
+          />
         </div>
         {!onboarding && (
           <div className="d-panel">
@@ -1650,6 +2041,7 @@ function GuidedDemoInner({
             </div>
           </div>
         )}
+        <div className="d-scroll"><div className="d-scroll-in">
         {screen === "entrar" && <Entrar demo={demo} set={set} next={next} />}
         {screen === "simular" && <Simular demo={demo} set={set} next={next} />}
         {screen === "aceptar" && <Aceptar demo={demo} set={set} next={next} />}
@@ -1664,8 +2056,12 @@ function GuidedDemoInner({
         {screen === "inmo" && <Inmo />}
         {screen === "situacion" && <Situacion />}
         {screen === "cartera" && <ReglasCartera />}
+        {screen === "admin" && <AdminGeneral />}
+        {screen === "admin-inmos" && <AdminInmos />}
+        {screen === "admin-reclamos" && <AdminReclamos />}
+        </div></div>
       </div>
-      {!onboarding && view !== "inmobiliaria" && screen !== "vuelve" && screen !== "liquidar" && (
+      {!onboarding && view !== "inmobiliaria" && view !== "admin" && screen !== "vuelve" && screen !== "liquidar" && (
         <Reloj demo={demo} set={set} onEnd={() => { setView("inquilino"); setScreen("vuelve"); }} />
       )}
       {onboarding ? (
