@@ -721,24 +721,33 @@ function Pagos({ demo, set, next, view }: { demo: Demo; set: (d: Partial<Demo>) 
   const due = demo.months.findIndex((m) => m === "pen");
   const ok = !demo.months.includes("imp");
   const impagos = demo.months.filter((m) => m === "imp").length;
-  const [sel, setSel] = useState<number | null>(null);
-  const selOk = sel !== null && (demo.months[sel] === "ent" || demo.months[sel] === "cad");
+  // Se paga siempre el mes más viejo: primero los impagos, después el que vence.
+  const firstImp = demo.months.indexOf("imp");
+  const porPagar = firstImp >= 0 ? firstImp : due;
+  const [sel, setSel] = useState<number | null>(porPagar >= 0 ? porPagar : null);
+  const selOk = sel !== null && demo.months[sel] !== "fut";
   // Datos de ejemplo de cada pago: mes k del contrato (diciembre 2026 = 0).
   const pagoDe = (k: number) => {
     const mes = (11 + k) % 12, anio = k === 0 ? 2026 : 2027;
     const dd = (d: number, m = mes, y = anio) => `${String(d).padStart(2, "0")}/${String(m + 1).padStart(2, "0")}/${y}`;
     const dia = 3 + (k * 3) % 6;
-    const medio = k % 3 === 2 ? "Transferencia en pesos (convertida)" : `Billetera ${demo.wallet || "Eternl"}`;
+    const enPesos = k % 3 === 2 && demo.months[k] !== "cad"; // el recién pagado sale de la billetera
+    const medio = enPesos ? "Transferencia en pesos (convertida)" : `Billetera ${demo.wallet || "Eternl"}`;
     return {
       fecha: dd(dia),
       llegada: demo.months[k] === "ent" ? dd(dia + 2) : "en camino",
       medio,
-      moneda: k % 3 === 2 ? "Pesos → tUSD" : "tUSD (dólar digital)",
+      moneda: enPesos ? "Pesos → tUSD" : "tUSD (dólar digital)",
       tx: `${(0x5a3c + k * 0x1f7).toString(16)}…${(0xb21 + k * 0x3d).toString(16)}`,
     };
   };
   function pay() {
-    if (due < 0) return;
+    if (porPagar < 0) return;
+    setSel(porPagar);
+    if (firstImp >= 0) {
+      set({ months: demo.months.map((s, k): MonthState => (k === firstImp ? "cad" : s)) });
+      return;
+    }
     const m = demo.months.map((s, k): MonthState => {
       if (s === "cad") return "ent";
       if (k === due) return "cad";
@@ -772,17 +781,17 @@ function Pagos({ demo, set, next, view }: { demo: Demo; set: (d: Partial<Demo>) 
       </div>
       <div className="d-cal">
         {demo.months.map((s, k) =>
-          s === "ent" || s === "cad" ? (
+          s !== "fut" ? (
             <button
               key={k}
-              className={`e-${s} d-cal-click ${sel === k ? "sel" : ""}`}
+              className={`e-${s} d-cal-click ${sel === k ? "sel" : ""} ${k === due ? "d-pulso" : ""}`}
               onClick={() => setSel(sel === k ? null : k)}
               aria-expanded={sel === k}
               aria-controls="d-pago-det"
-              title="Ver el detalle del pago"
+              title={s === "pen" || s === "imp" ? "Ver y pagar" : "Ver el detalle del pago"}
             >
               {MONTHS[k]}
-              <small>{label[s] ?? MONTH_LABEL[s]}</small>
+              <small>{k === due ? "Vence el 10" : label[s] ?? MONTH_LABEL[s]}</small>
             </button>
           ) : (
             <div key={k} className={`e-${s} ${k === due ? "d-pulso" : ""}`}>
@@ -792,7 +801,31 @@ function Pagos({ demo, set, next, view }: { demo: Demo; set: (d: Partial<Demo>) 
           ),
         )}
       </div>
-      {selOk && sel !== null && (() => {
+      {selOk && sel !== null && (demo.months[sel] === "pen" || demo.months[sel] === "imp") && (
+        <div className="d-pago-det d-sube" id="d-pago-det" role="region" aria-label={`Pago de ${MONTHS_LONG[sel]}`}>
+          <div className="d-flex d-between">
+            <b className="d-cap">Alquiler de {MONTHS_LONG[sel]}</b>
+            <button className="d-reloj-x" onClick={() => setSel(null)} aria-label="Cerrar el detalle">×</button>
+          </div>
+          <div className="d-pago-det-g">
+            <div><span>Estado</span><b className={demo.months[sel] === "imp" ? "d-rojo" : ""}>{demo.months[sel] === "imp" ? "Impago acreditado" : "Pendiente"}</b></div>
+            <div><span>Vence</span><b>{`10/${String(((11 + sel) % 12) + 1).padStart(2, "0")}/${sel === 0 ? 2026 : 2027}`}</b></div>
+            <div><span>A pagar</span><b>{usd(RENT)} tUSD</b></div>
+          </div>
+          {tenant ? (
+            sel === porPagar ? (
+              <div className="d-pago-acc">
+                <button className="d-btn d-bt" onClick={() => setPaying(true)}>Pagar</button>
+              </div>
+            ) : (
+              <p className="d-n">Primero se paga el mes más viejo: {MONTHS_LONG[porPagar]}.</p>
+            )
+          ) : (
+            <p className="d-n">Lo paga {people.tenant}. {view === "propietario" ? "Te llega a tu cuenta cuando se confirma." : ""}</p>
+          )}
+        </div>
+      )}
+      {selOk && sel !== null && (demo.months[sel] === "ent" || demo.months[sel] === "cad") && (() => {
         const d = pagoDe(sel);
         return (
           <div className="d-pago-det d-sube" id="d-pago-det" role="region" aria-label={`Pago de ${MONTHS_LONG[sel]}`}>
@@ -817,19 +850,12 @@ function Pagos({ demo, set, next, view }: { demo: Demo; set: (d: Partial<Demo>) 
         <span><i className="e-ent" />{label.ent}</span>
         <span><i className="e-imp" />Impago acreditado</span>
       </div>
-      <div className="d-flex d-gap d-mt">
-        {tenant && due >= 0 && (
-          <button className="d-btn d-bt" onClick={() => setPaying(true)}>
-            Pagar
-          </button>
-        )}
-      </div>
-      {paying && due >= 0 && (
+      {paying && porPagar >= 0 && (
         <WalletModal
           demo={demo}
           set={set}
           amount={`${RENT} tUSD`}
-          concept={`Alquiler de ${MONTHS_LONG[due]} · Depto 4.º B`}
+          concept={`Alquiler de ${MONTHS_LONG[porPagar]} · Depto 4.º B`}
           costs="≈ 9,40 USD de red y conversión"
           signLabel="Firmar y pagar"
           onDone={pay}

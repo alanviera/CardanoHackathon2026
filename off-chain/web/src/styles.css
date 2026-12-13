@@ -580,3 +580,6 @@ body { font-size: 17px; }
 .d-pago-det-g code { font-size: 13.5px; }
 @media (max-width: 760px) { .d-pago-det-g { grid-template-columns: 1fr 1fr; } }
 .d-aviso.quieto { cursor: default; } .d-aviso.quieto:hover { filter: none; }
+.d-pago-acc { display: flex; justify-content: flex-end; margin-top: 12px; }
+.d-pago-acc .d-btn { min-width: 160px; }
+.d-pago-det .d-rojo { color: var(--d-rojo); }
