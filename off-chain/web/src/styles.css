@@ -385,3 +385,23 @@ body { font-size: 17px; }
 .d-ahorro { background: var(--d-t-c); color: var(--d-t-o); border-radius: 99px; padding: 3px 10px; font-size: 13.5px; font-weight: 600; } .d-ahorro b { font-weight: 800; }
 .d-ahorro { white-space: nowrap; }
 .d-barra .d-ahorro b { display: inline; color: var(--d-t); }
+
+/* App a pantalla completa: barra arriba, contenido al centro y barra inferior */
+.d-app { max-width: none; margin: 0; padding: 0 0 64px; min-height: 100vh; display: flex; flex-direction: column; }
+.d-app > .d-frame { flex: 1; border-radius: 0; box-shadow: none; min-height: calc(100vh - 64px); display: flex; flex-direction: column; animation: none; }
+.d-app .d-barra { position: sticky; top: 0; z-index: 5; height: 60px; padding: 0 max(20px, calc((100vw - 1120px) / 2)); background: #fff; font-size: 15px; }
+.d-app .d-barra b { font-size: 19px; }
+.d-app .d-barra b small { font-size: 13px; font-weight: 600; color: var(--d-t3); }
+.d-app .d-panel { position: sticky; top: 60px; z-index: 4; padding: 10px max(20px, calc((100vw - 1120px) / 2)); }
+.d-app .d-frame > :not(.d-barra):not(.d-panel):not(.d-final) { width: 100%; max-width: 1120px; margin-left: auto; margin-right: auto; animation: d-sube .4s ease both; }
+.d-app .d-frame > .d-final { flex: 1; }
+.d-app .d-pad.d-ancho, .d-app .d-pad { max-width: 1120px; }
+.d-app .d-guion { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; margin: 0; height: 64px; padding: 0 max(20px, calc((100vw - 1120px) / 2)); background: rgba(255,255,255,.96); border-top: 1px solid var(--d-linea); backdrop-filter: blur(6px); }
+.d-app .d-guion ol button { background: var(--d-crema); }
+.d-app .d-guion ol button.on { background: var(--d-t); }
+.d-app > .d-foot { margin: 0; padding: 18px 20px; background: var(--d-crema); font-size: 13px; }
+@media (max-width: 760px) {
+  .d-app .d-barra { padding: 0 14px; } .d-app .d-barra b small { display: none; }
+  .d-app .d-panel { padding: 8px 14px; }
+  .d-app .d-guion { padding: 0 12px; }
+}

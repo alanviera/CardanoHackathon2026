@@ -491,7 +491,7 @@ export default function App() {
 
   return (
     <div className={tab === "demo" ? "d-app" : "shell"}>
-      <header className="d-top">
+      {(tab !== "demo" || SHOW_CHAIN) && <header className="d-top">
         <a className="d-brand" href="#" onClick={(e) => { e.preventDefault(); setTab("demo"); setScreen("entrar"); }}>
           <BrandKey size={26} /> Garantía <small>en Cardano</small>
         </a>
@@ -499,7 +499,7 @@ export default function App() {
           <button className={tab === "demo" ? "on" : ""} onClick={() => setTab("demo")}>Demo</button>
           <button className={tab === "chain" ? "on" : ""} onClick={() => setTab("chain")}>En la cadena (preprod)</button>
         </nav>}
-      </header>
+      </header>}
 
       {tab === "demo" ? (
         <GuidedDemo

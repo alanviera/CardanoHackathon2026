@@ -759,7 +759,7 @@ function Liquidar({ demo, set, next }: { demo: Demo; set: (d: Partial<Demo>) => 
 }
 
 // ── 9A · Vuelve el 90 % ─────────────────────────────────────────────────────
-function Vuelve({ set, reset }: { set: (d: Partial<Demo>) => void; reset: () => void }) {
+function Vuelve({ set, back }: { set: (d: Partial<Demo>) => void; back: () => void }) {
   const [run, setRun] = useState(1);
   const v = useCountUp(2025, run);
   useEffect(() => set({ closed: "tenant" }), [set]);
@@ -771,7 +771,7 @@ function Vuelve({ set, reset }: { set: (d: Partial<Demo>) => void; reset: () => 
       <b className="d-m d-m-xl">{usd(v)}</b>
       <p>el 90 % de los 2.250 que pusiste</p>
       <div className="d-flex d-gap d-center">
-        <button className="d-btn d-ba" onClick={(e) => { e.stopPropagation(); reset(); }}>Empezar de nuevo</button>
+        <button className="d-btn d-ba" onClick={(e) => { e.stopPropagation(); back(); }}>Volver a mi garantía</button>
       </div>
     </div>
   );
@@ -934,7 +934,7 @@ export function GuidedDemo({
     <PeopleCtx.Provider value={people}>
       <div className="d-frame" key={screen}>
         <div className="d-barra">
-          <b><Key size={18} /> Garantía</b>
+          <b><Key size={20} /> Garantía <small>en Cardano</small></b>
           <span>{who}</span>
           {demo.funded && (onboarding ? startRole : view) === "inquilino" && (
             <span className="d-ahorro" title="Lo que tenés guardado y vuelve a vos al terminar el contrato">
@@ -979,7 +979,7 @@ export function GuidedDemo({
         {screen === "pagos" && <Pagos demo={demo} set={set} next={next} view={view} />}
         {screen === "impago" && <Impago set={set} next={next} />}
         {screen === "liquidar" && <Liquidar demo={demo} set={set} next={next} />}
-        {screen === "vuelve" && <Vuelve set={set} reset={reset} />}
+        {screen === "vuelve" && <Vuelve set={set} back={() => setScreen("tablero")} />}
         {screen === "inmo" && <Inmo />}
       </div>
       {onboarding ? (
