@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 // Guided demo screens (pitch flow). Everything here runs with sample data in
 // the browser; the real on-chain flows (wallet, fund, read state) live in the
 // "En la cadena" tab of App.tsx and are untouched.
@@ -620,7 +621,7 @@ function WalletModal({ demo, set, amount, concept, done = "Pago enviado", onDone
     window.addEventListener("keydown", k);
     return () => window.removeEventListener("keydown", k);
   }, [step, onClose]);
-  return (
+  return createPortal(
     <div className="d-modal-fondo" onClick={() => step !== "busy" && onClose()}>
       <div className="d-modal" role="dialog" aria-modal="true" aria-label="Billetera" onClick={(e) => e.stopPropagation()}>
         <div className="d-modal-top">
@@ -669,7 +670,8 @@ function WalletModal({ demo, set, amount, concept, done = "Pago enviado", onDone
           </div>
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -1248,7 +1250,7 @@ function GuidedDemoInner({
           <button className="d-btn d-bb d-chico" onClick={() => setAskReset(true)}>Empezar de nuevo</button>
         </nav>
       )}
-      {askReset && (
+      {askReset && createPortal(
         <div className="d-modal-fondo" onClick={() => setAskReset(false)}>
           <div className="d-modal" role="alertdialog" aria-modal="true" aria-labelledby="d-reset-t" onClick={(e) => e.stopPropagation()}>
             <div className="d-modal-body">
@@ -1260,7 +1262,8 @@ function GuidedDemoInner({
               </div>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </BackCtx.Provider>
     </PeopleCtx.Provider>
