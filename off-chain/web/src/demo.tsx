@@ -46,6 +46,7 @@ type Demo = {
   closed: "" | "owner" | "tenant";
   plazo: number; // duración del contrato en meses
   checks: boolean[]; // tildes de «confirmá que entendés» (se mantienen al ir y volver)
+  ownerOk: boolean; // el dueño aceptó la propuesta (sin eso, quien alquila no puede depositar)
 };
 // Fin del contrato: empieza el 01/12/2026 y termina el último día del mes N.
 const finDe = (plazo: number) => {
@@ -63,6 +64,7 @@ const START: Demo = {
   closed: "",
   plazo: 24,
   checks: [],
+  ownerOk: false,
 };
 const KEY = "garantia.demo.v1";
 function loadDemo(): Demo {
@@ -74,6 +76,7 @@ function loadDemo(): Demo {
     if (typeof d.plazo !== "number" || d.plazo < 1) d.plazo = START.plazo;
     if (d.wallet !== "Eternl" && d.wallet !== "Lace") d.wallet = "";
     if (!Array.isArray(d.checks)) d.checks = [];
+    if (typeof d.ownerOk !== "boolean") d.ownerOk = false;
     d.closed = "";
     return d;
   } catch {
@@ -386,13 +389,13 @@ function Simular({ demo, set, next }: { demo: Demo; set: (d: Partial<Demo>) => v
 }
 
 // ── Firma simulada con la billetera conectada (Eternl o Lace) ──────────────
-function Firma({ demo, set, label, amount, concept, done, onSigned }: {
-  demo: Demo; set: (d: Partial<Demo>) => void; label: string; amount: string; concept: string; done: string; onSigned: () => void;
+function Firma({ demo, set, label, amount, concept, done, onSigned, disabled }: {
+  demo: Demo; set: (d: Partial<Demo>) => void; label: string; amount: string; concept: string; done: string; onSigned: () => void; disabled?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   return (
     <div className="d-firma">
-      <button className="d-btn d-bt d-wide" onClick={() => setOpen(true)}>
+      <button className="d-btn d-bt d-wide" disabled={disabled} onClick={() => setOpen(true)}>
         {label}
       </button>
       {open && (
@@ -465,7 +468,9 @@ function Aceptar({ demo, set, next }: { demo: Demo; set: (d: Partial<Demo>) => v
   const all = n === c.rules.length;
   const me: "tenant" | "owner" | "agency" = demo.role === "inquilino" ? "tenant" : demo.role === "inmobiliaria" ? "agency" : "owner";
   const tenantOn = me === "owner" || (me === "tenant" && signed);
-  const ownerOn = me === "tenant" || (me === "owner" && signed);
+  const ownerOn = (me === "tenant" && (demo.ownerOk || signed)) || (me === "owner" && signed);
+  const esperando = me === "tenant" && !ownerOn;
+  const estado = me === "tenant" ? (ownerOn ? { ok: true, t: "El dueño ya aceptó" } : { ok: false, t: "Esperando que acepte el dueño" }) : c.estado;
   const onSigned = useMemo(() => () => {
     setSigned(true);
     set({ accepted: true });
@@ -478,9 +483,9 @@ function Aceptar({ demo, set, next }: { demo: Demo; set: (d: Partial<Demo>) => v
           <h1 className="d-h d-h-sm">{c.title}</h1>
           <p className="d-n">
             {c.sub} ·{" "}
-            <span className={`d-acepto ${c.estado.ok ? "ok" : ""}`}>
-              <i aria-hidden="true">{c.estado.ok ? "✓" : ""}</i>
-              {c.estado.t}
+            <span className={`d-acepto ${estado.ok ? "ok" : ""}`}>
+              <i aria-hidden="true">{estado.ok ? "✓" : ""}</i>
+              {estado.t}
             </span>
           </p>
         </div>
@@ -503,18 +508,26 @@ function Aceptar({ demo, set, next }: { demo: Demo; set: (d: Partial<Demo>) => v
               ? "La garantía se activa cuando firman las dos partes. La inmobiliaria no firma: nunca toca la plata."
               : signed
                 ? "Firmaron las dos partes: la propuesta queda lista."
-                : `Falta tu firma, ${me === "tenant" ? people.tenant : people.owner}.`}
+                : esperando
+                  ? "Para depositar hace falta que el dueño acepte primero."
+                  : `Falta tu firma, ${me === "tenant" ? people.tenant : people.owner}.`}
           </p>
           <div className="d-llaves">
             <Llave name={people.tenant} on={tenantOn} note={tenantOn ? (me === "tenant" ? "firmaste recién" : "aceptó el 28/11") : me === "tenant" ? "falta tu firma" : "falta su firma"} />
-            <Llave name={people.owner} on={ownerOn} note={ownerOn ? (me === "owner" ? "firmaste recién" : "aceptó el 28/11") : me === "owner" ? "falta tu firma" : "falta su firma"} />
+            <Llave name={people.owner} on={ownerOn} note={ownerOn ? (me === "owner" ? "firmaste recién" : "aceptó recién") : me === "owner" ? "falta tu firma" : "esperando que acepte"} />
           </div>
+          {esperando && (
+            <p className="d-n d-sim-dueno">
+              Maqueta: <button className="d-link" onClick={() => set({ ownerOk: true })}>simular que el dueño acepta</button>
+            </p>
+          )}
           {me === "agency" ? (
             <Seguir onClick={() => { set({ accepted: true }); next(); }}>{c.cta}</Seguir>
           ) : signed ? (
             <Seguir onClick={next} />
           ) : (
             <Firma
+              disabled={esperando}
               demo={demo}
               set={set}
               label={me === "tenant" ? "Firmar y depositar" : "Firmar y aceptar"}

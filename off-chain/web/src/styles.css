@@ -547,3 +547,4 @@ body { font-size: 17px; }
 .d-seguir .d-n { text-align: right; }
 .d-plazo-otro input[aria-invalid="true"] { border-color: var(--d-rojo); }
 .d-plazo-err { color: var(--d-rojo); font-weight: 700; font-size: 13px; margin-left: 4px; }
+.d-sim-dueno { text-align: right; margin: 4px 0 10px; }
