@@ -715,3 +715,9 @@ body { font-size: 17px; }
 .d-app > .d-foot > * { overflow: hidden; text-overflow: ellipsis; }
 .d-reloj { bottom: 110px; max-height: calc(100vh - 60px - 52px - 110px - 12px); overflow: auto; }
 @media (max-width: 760px) { .d-reloj { bottom: 104px; } }
+
+/* Medio de pago y de cobro */
+.d-pagacon { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+.d-pagacon .d-seg { background: var(--d-crema); }
+.d-pagacon-nota { margin: 8px 0 0; }
+.d-cobraen { margin: 14px 0 4px; }

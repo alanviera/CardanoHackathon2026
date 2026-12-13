@@ -48,6 +48,22 @@ type Demo = {
   plazo: number; // duración del contrato en meses
   checks: boolean[]; // tildes de «confirmá que entendés» (se mantienen al ir y volver)
   ownerOk: boolean; // el dueño aceptó la propuesta (sin eso, quien alquila no puede depositar)
+  pagaCon: PagaCon; // con qué paga quien alquila; la conversión se hace sola
+  cobraEn: CobraEn; // en qué recibe el dueño
+};
+type PagaCon = "ars" | "usd" | "tarjeta" | "cripto";
+type CobraEn = "ars" | "usd" | "cripto";
+const COTIZ = 1450; // pesos por dólar, de ejemplo
+const PAGA: Record<PagaCon, { l: string; medio: string; monto: (usd: number) => string }> = {
+  ars: { l: "Pesos", medio: "Transferencia en pesos", monto: (u) => `ARS ${usd(u * COTIZ)}` },
+  usd: { l: "Dólares", medio: "Transferencia en dólares", monto: (u) => `USD ${usd(u)}` },
+  tarjeta: { l: "Tarjeta", medio: "Tarjeta de débito", monto: (u) => `ARS ${usd(u * COTIZ)}` },
+  cripto: { l: "Billetera", medio: "Billetera de Cardano", monto: (u) => `${usd(u)} tUSD` },
+};
+const COBRA: Record<CobraEn, { l: string; largo: string; monto: (usd: number) => string }> = {
+  ars: { l: "Pesos", largo: "pesos en su cuenta", monto: (u) => `ARS ${usd(u * COTIZ)}` },
+  usd: { l: "Dólares", largo: "dólares en su cuenta", monto: (u) => `USD ${usd(u)}` },
+  cripto: { l: "Billetera", largo: "su billetera de Cardano", monto: (u) => `${usd(u)} tUSD` },
 };
 // Fin del contrato: empieza el 01/12/2026 y termina el último día del mes N.
 const finDe = (plazo: number) => {
@@ -66,6 +82,8 @@ const START: Demo = {
   plazo: 24,
   checks: [],
   ownerOk: false,
+  pagaCon: "ars",
+  cobraEn: "ars",
 };
 const KEY = "garantia.demo.v1";
 function loadDemo(): Demo {
@@ -78,6 +96,8 @@ function loadDemo(): Demo {
     if (d.wallet !== "Eternl" && d.wallet !== "Lace") d.wallet = "";
     if (!Array.isArray(d.checks)) d.checks = [];
     if (typeof d.ownerOk !== "boolean") d.ownerOk = false;
+    if (!["ars", "usd", "tarjeta", "cripto"].includes(d.pagaCon)) d.pagaCon = "ars";
+    if (!["ars", "usd", "cripto"].includes(d.cobraEn)) d.cobraEn = "ars";
     d.closed = "";
     return d;
   } catch {
@@ -998,13 +1018,14 @@ function Pagos({ demo, set, view, goEnd }: { demo: Demo; set: (d: Partial<Demo>)
     const mes = (11 + k) % 12, anio = k === 0 ? 2026 : 2027;
     const dd = (d: number, m = mes, y = anio) => `${String(d).padStart(2, "0")}/${String(m + 1).padStart(2, "0")}/${y}`;
     const dia = 3 + (k * 3) % 6;
-    const enPesos = k % 3 === 2 && demo.months[k] !== "cad"; // el recién pagado sale de la billetera
-    const medio = enPesos ? "Transferencia en pesos (convertida)" : `Billetera ${demo.wallet || "Eternl"}`;
+    // Meses de ejemplo con distintos medios; el último pagado usa el medio elegido.
+    const ult = demo.months.lastIndexOf("cad") >= 0 ? demo.months.lastIndexOf("cad") : demo.months.lastIndexOf("ent");
+    const pc: PagaCon = k === ult ? demo.pagaCon : (["ars", "usd", "tarjeta", "cripto"] as const)[k % 4];
     return {
       fecha: dd(dia),
-      llegada: demo.months[k] === "ent" ? dd(dia + 2) : "en camino",
-      medio,
-      moneda: enPesos ? "Pesos → tUSD" : "tUSD (dólar digital)",
+      llegada: demo.months[k] === "ent" ? `${dd(dia + 2)} · ${COBRA[demo.cobraEn].monto(RENT)}` : "en camino",
+      medio: PAGA[pc].medio,
+      moneda: `${PAGA[pc].monto(RENT)} → ${usd(RENT)} tUSD`,
       tx: `${(0x5a3c + k * 0x1f7).toString(16)}…${(0xb21 + k * 0x3d).toString(16)}`,
     };
   };
@@ -1046,6 +1067,17 @@ function Pagos({ demo, set, view, goEnd }: { demo: Demo; set: (d: Partial<Demo>)
           <small>{impagos ? `${impagos} ${impagos === 1 ? "mes impago" : "meses impagos"}` : "al día"}</small>
         </div>
       </div>
+      {view === "propietario" && (
+        <div className="d-pagacon d-cobraen">
+          <span className="d-n">Cobrás en</span>
+          <div className="d-seg">
+            {(Object.keys(COBRA) as CobraEn[]).map((x) => (
+              <button key={x} className={demo.cobraEn === x ? "on" : ""} aria-pressed={demo.cobraEn === x} onClick={() => set({ cobraEn: x })}>{COBRA[x].l}</button>
+            ))}
+          </div>
+          <span className="d-n">{people.tenant} paga con lo que quiera; la conversión se hace sola.</span>
+        </div>
+      )}
       <div className="d-cal">
         {demo.months.map((s, k) =>
           s !== "fut" ? (
@@ -1145,14 +1177,27 @@ function Pagos({ demo, set, view, goEnd }: { demo: Demo; set: (d: Partial<Demo>)
           </div>
           {tenant ? (
             sel === porPagar ? (
-              <div className="d-pago-acc">
-                <button className="d-btn d-bt" onClick={() => setPaying(true)}>Pagar</button>
-              </div>
+              <>
+                <div className="d-pagacon">
+                  <span className="d-n">Pagás con</span>
+                  <div className="d-seg">
+                    {(Object.keys(PAGA) as PagaCon[]).map((x) => (
+                      <button key={x} className={demo.pagaCon === x ? "on" : ""} aria-pressed={demo.pagaCon === x} onClick={() => set({ pagaCon: x })}>{PAGA[x].l}</button>
+                    ))}
+                  </div>
+                </div>
+                <p className="d-n d-pagacon-nota">
+                  Pagás <b>{PAGA[demo.pagaCon].monto(RENT)}</b>. Se convierte solo a {usd(RENT)} tUSD en Cardano y {people.owner} lo recibe en {COBRA[demo.cobraEn].largo}.
+                </p>
+                <div className="d-pago-acc">
+                  <button className="d-btn d-bt" onClick={() => setPaying(true)}>Pagar</button>
+                </div>
+              </>
             ) : (
               <p className="d-n">Primero se paga el mes más viejo: {MONTHS_LONG[porPagar]}.</p>
             )
           ) : (
-            <p className="d-n">Lo paga {people.tenant}. {view === "propietario" ? "Te llega a tu cuenta cuando se confirma." : ""}</p>
+            <p className="d-n">Lo paga {people.tenant}. {view === "propietario" ? `Te llega en ${COBRA[demo.cobraEn].largo.replace("su ", "tu ")} cuando se confirma.` : ""}</p>
           )}
         </div>
       )}
@@ -1167,7 +1212,7 @@ function Pagos({ demo, set, view, goEnd }: { demo: Demo; set: (d: Partial<Demo>)
             <div className="d-pago-det-g">
               <div><span>Fecha de pago</span><b>{d.fecha}</b></div>
               <div><span>Pagado</span><b>{usd(RENT)} tUSD</b></div>
-              <div><span>Moneda</span><b>{d.moneda}</b></div>
+              <div><span>Conversión</span><b>{d.moneda}</b></div>
               <div><span>Medio</span><b>{d.medio}</b></div>
               <div><span>{view === "propietario" ? "Llegó a tu cuenta" : "Llegó al dueño"}</span><b>{d.llegada}</b></div>
               <div><span>Transacción</span><b><code>tx {d.tx}</code></b></div>
@@ -1181,7 +1226,16 @@ function Pagos({ demo, set, view, goEnd }: { demo: Demo; set: (d: Partial<Demo>)
         <span><i className="e-ent" />{label.ent}</span>
         <span><i className="e-imp" />Impago acreditado</span>
       </div>
-      {paying && porPagar >= 0 && (
+      {paying && porPagar >= 0 && demo.pagaCon !== "cripto" && (
+        <Confirmar
+          title={`¿Pagar el alquiler de ${MONTHS_LONG[porPagar]}?`}
+          text={<>Pagás <b>{PAGA[demo.pagaCon].monto(RENT)}</b> con {PAGA[demo.pagaCon].medio.toLowerCase()}. Se convierte solo a {usd(RENT)} tUSD, queda registrado en Cardano y {people.owner} lo recibe en {COBRA[demo.cobraEn].largo}. Cotización y costos de ejemplo: ≈ 9,40 USD de conversión, sin comisión nuestra.</>}
+          ok="Sí, pagar"
+          onOk={() => { setPaying(false); pay(); }}
+          onCancel={() => setPaying(false)}
+        />
+      )}
+      {paying && porPagar >= 0 && demo.pagaCon === "cripto" && (
         <WalletModal
           demo={demo}
           set={set}
