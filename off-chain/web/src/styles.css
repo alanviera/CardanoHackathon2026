@@ -273,3 +273,27 @@ footer { text-align: center; margin-top: 8px; }
   .d-guion ol button span { display: none; }
   .d-barra .d-r { display: none; }
 }
+
+/* ── Lectura: tamaños más grandes (pedido de Ricardo) ── */
+body { font-size: 17px; }
+.d-app { max-width: 1120px; }
+.d-brand { font-size: 24px; } .d-brand small { font-size: 14px; }
+.d-barra { height: 50px; font-size: 15px; } .d-barra .d-r { font-size: 14px; padding: 4px 12px; }
+.d-pad { padding: 34px 40px 38px; max-width: 800px; }
+.d-h { font-size: 38px; } .d-h-sm { font-size: 28px; }
+.d-s { font-size: 19px; color: var(--d-tinta); }
+.d-n { font-size: 15.5px; color: var(--d-t2); }
+.d-btn { font-size: 17px; padding: 14px 22px; }
+.d-chico { font-size: 15px; padding: 10px 14px; }
+.d-big { height: 92px; font-size: 19px; } .d-big small { font-size: 15px; }
+.d-row { font-size: 17.5px; padding: 12px 0; } .d-row-strong b { font-size: 30px; }
+.d-tag { font-size: 14.5px; padding: 4px 13px; }
+.d-chk { font-size: 17.5px; padding: 14px 16px; }
+.d-node { font-size: 15px; } .d-node i { width: 70px; height: 70px; font-size: 20px; }
+.d-cal > div, .d-mes { font-size: 16px; height: 78px; } .d-cal small { font-size: 13px; }
+.d-ley { font-size: 15px; }
+.d-out b { font-size: 21px; } .d-out span { font-size: 16.5px; }
+.d-final p { font-size: 20px; }
+.d-guion ol button { font-size: 16px; padding: 8px 12px; }
+.d-foot { font-size: 14.5px; color: var(--d-t2); }
+@media (max-width: 760px) { .d-h { font-size: 29px; } .d-pad { padding: 24px 18px; } }
