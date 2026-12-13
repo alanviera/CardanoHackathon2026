@@ -50,7 +50,12 @@ type Demo = {
   ownerOk: boolean; // el dueño aceptó la propuesta (sin eso, quien alquila no puede depositar)
   pagaCon: PagaCon; // con qué paga quien alquila; la conversión se hace sola
   cobraEn: CobraEn; // en qué recibe el dueño
+  cuenta: { ars: Cuenta | null; usd: Cuenta | null; cripto: string }; // a dónde le llega (datos de ejemplo)
 };
+type Cuenta = { clave: string; titular: string };
+// CBU/CVU: 22 dígitos. Alias: 6 a 20 caracteres, letras, números, puntos o guiones.
+const claveOk = (v: string) => /^\d{22}$/.test(v) || /^[a-zA-Z0-9.-]{6,20}$/.test(v);
+const enmascarar = (v: string) => (/^\d{22}$/.test(v) ? `${v.slice(0, 3)}…${v.slice(-4)}` : v);
 type PagaCon = "ars" | "usd" | "tarjeta" | "cripto";
 type CobraEn = "ars" | "usd" | "cripto";
 const COTIZ = 1450; // pesos por dólar, de ejemplo
@@ -84,6 +89,7 @@ const START: Demo = {
   ownerOk: false,
   pagaCon: "ars",
   cobraEn: "ars",
+  cuenta: { ars: { clave: "maqueta.cobro.pesos", titular: "Jorge (ejemplo)" }, usd: null, cripto: "addr_test1qz…9k2f" },
 };
 const KEY = "garantia.demo.v1";
 function loadDemo(): Demo {
@@ -98,6 +104,7 @@ function loadDemo(): Demo {
     if (typeof d.ownerOk !== "boolean") d.ownerOk = false;
     if (!["ars", "usd", "tarjeta", "cripto"].includes(d.pagaCon)) d.pagaCon = "ars";
     if (!["ars", "usd", "cripto"].includes(d.cobraEn)) d.cobraEn = "ars";
+    if (!d.cuenta || typeof d.cuenta !== "object" || typeof d.cuenta.cripto !== "string") d.cuenta = START.cuenta;
     d.closed = "";
     return d;
   } catch {
@@ -136,6 +143,7 @@ export const SCREENS = [
   { id: "admin", n: 13, title: "Vista general", who: "Administración" },
   { id: "admin-inmos", n: 14, title: "Inmobiliarias", who: "Administración" },
   { id: "admin-reclamos", n: 15, title: "Reclamos", who: "Administración" },
+  { id: "medio", n: 16, title: "Pago del alquiler", who: "Lucía" },
 ] as const;
 export type ScreenId = (typeof SCREENS)[number]["id"];
 
@@ -961,7 +969,7 @@ function WalletModal({ demo, set, amount, concept, costs, done = "Pago enviado",
             {costs ? (
               <>
                 <Row k="Costos externos" v={costs} />
-                <p className="d-n">Sin comisión nuestra: es lo que cobran la red de Cardano y la conversión.</p>
+                <p className="d-n">Es lo que cobran la red de Cardano y la conversión.</p>
               </>
             ) : (
               <Row k="Comisión de red" v="≈ 0,18 tADA" />
@@ -989,7 +997,132 @@ function WalletModal({ demo, set, amount, concept, costs, done = "Pago enviado",
 }
 
 // ── 6A · Pagos ──────────────────────────────────────────────────────────────
-function Pagos({ demo, set, view, goEnd }: { demo: Demo; set: (d: Partial<Demo>) => void; next: () => void; view: ViewRole; goEnd: () => void }) {
+function DatosCobro({ demo, set }: { demo: Demo; set: (d: Partial<Demo>) => void }) {
+  const tipo = demo.cobraEn;
+  const actual = tipo === "cripto" ? null : demo.cuenta[tipo];
+  const [editar, setEditar] = useState(false);
+  const [clave, setClave] = useState("");
+  const [titular, setTitular] = useState("");
+  const [dir, setDir] = useState("");
+  const [tried, setTried] = useState(false);
+  const [pide, setPide] = useState(false);
+  useEffect(() => { setEditar(false); setTried(false); }, [tipo]);
+  const abrir = () => {
+    setClave(actual?.clave ?? ""); setTitular(actual?.titular ?? ""); setDir(demo.cuenta.cripto); setTried(false); setEditar(true);
+  };
+  const okClave = claveOk(clave.trim()), okTit = titular.trim().length >= 3;
+  const okDir = /^addr(_test)?1[0-9a-z…]{6,}$/.test(dir.trim());
+  const valido = tipo === "cripto" ? okDir : okClave && okTit;
+  const moneda = tipo === "usd" ? "Dólares (USD)" : "Pesos (ARS)";
+  const monedaTxt = tipo === "usd" ? "dólares" : "pesos";
+  const guardar = () => {
+    if (tipo === "cripto") set({ cuenta: { ...demo.cuenta, cripto: dir.trim() } });
+    else set({ cuenta: { ...demo.cuenta, [tipo]: { clave: clave.trim(), titular: titular.trim() } } });
+    setPide(false); setEditar(false);
+  };
+  return (
+    <div className="d-cobro">
+      {!editar ? (
+        <div className="d-cobro-ver">
+          {tipo === "cripto" ? (
+            <span><span className="d-n">Billetera</span> <b><code>{demo.cuenta.cripto}</code></b></span>
+          ) : actual ? (
+            <span><span className="d-n">Cuenta en {moneda}</span> <b>{enmascarar(actual.clave)}</b> <span className="d-n">· {actual.titular}</span></span>
+          ) : (
+            <span className="d-n">Falta la cuenta en {monedaTxt} a la que te llega el alquiler.</span>
+          )}
+          <button className="d-link" onClick={abrir}>{tipo === "cripto" || actual ? "Cambiar" : "Agregar cuenta"}</button>
+        </div>
+      ) : (
+        <form className="d-cobro-form" onSubmit={(e) => { e.preventDefault(); setTried(true); if (valido) setPide(true); }} noValidate>
+          {tipo === "cripto" ? (
+            <label>
+              <span>Dirección de tu billetera de Cardano</span>
+              <input value={dir} onChange={(e) => setDir(e.target.value)} placeholder="addr_test1…" spellCheck={false} aria-invalid={tried && !okDir} />
+              {tried && !okDir && <small className="d-error" role="alert">Tiene que empezar con addr1 o addr_test1.</small>}
+            </label>
+          ) : (
+            <>
+              <label>
+                <span>CBU, CVU o alias</span>
+                <input value={clave} onChange={(e) => setClave(e.target.value)} placeholder="22 números o un alias" inputMode="text" spellCheck={false} aria-invalid={tried && !okClave} />
+                {tried && !okClave && <small className="d-error" role="alert">Escribí los 22 números del CBU o CVU, o un alias de 6 a 20 caracteres.</small>}
+              </label>
+              <label>
+                <span>Titular de la cuenta</span>
+                <input value={titular} onChange={(e) => setTitular(e.target.value)} placeholder="Nombre y apellido" aria-invalid={tried && !okTit} />
+                {tried && !okTit && <small className="d-error" role="alert">Escribí el nombre del titular.</small>}
+              </label>
+              <label>
+                <span>Moneda de la cuenta</span>
+                <input value={moneda} readOnly aria-readonly="true" />
+              </label>
+            </>
+          )}
+          <div className="d-cobro-acc">
+            <button type="button" className="d-btn d-bb d-chico" onClick={() => setEditar(false)}>Cancelar</button>
+            <button type="submit" className="d-btn d-bt d-chico">Guardar</button>
+          </div>
+          <p className="d-n d-cobro-nota">Maqueta: usá datos de ejemplo, no tu cuenta real. No se guarda en ningún servidor.</p>
+        </form>
+      )}
+      {pide && (
+        <Confirmar
+          title="¿Guardar los datos de cobro?"
+          text={tipo === "cripto"
+            ? <>Los próximos alquileres te llegan a <b>{dir.trim()}</b>.</>
+            : <>Los próximos alquileres te llegan en {monedaTxt} a <b>{enmascarar(clave.trim())}</b>, a nombre de {titular.trim()}.</>}
+          ok="Sí, guardar"
+          onOk={guardar}
+          onCancel={() => setPide(false)}
+        />
+      )}
+    </div>
+  );
+}
+
+function MedioPago({ demo, set, view }: { demo: Demo; set: (d: Partial<Demo>) => void; view: ViewRole }) {
+  const people = usePeople();
+  const dueno = view === "propietario";
+  return (
+    <div className="d-pad">
+      <h1 className="d-h d-h-sm">{dueno ? "Datos de cobro del alquiler" : "Medio de pago del alquiler"}</h1>
+      <p className="d-n d-aparte">
+        Esto no es parte de la garantía. La garantía se depositó una sola vez y queda guardada en Cardano; acá se configura cómo se paga y se cobra el alquiler de cada mes. Lo podés cambiar cuando quieras.
+      </p>
+      {dueno ? (
+        <>
+          <div className="d-pagacon">
+            <span className="d-n">Cobrás en</span>
+            <div className="d-seg">
+              {(Object.keys(COBRA) as CobraEn[]).map((x) => (
+                <button key={x} className={demo.cobraEn === x ? "on" : ""} aria-pressed={demo.cobraEn === x} onClick={() => set({ cobraEn: x })}>{COBRA[x].l}</button>
+              ))}
+            </div>
+          </div>
+          <p className="d-n d-pagacon-nota">{people.tenant} paga con lo que quiera; la conversión se hace sola y te llega en lo que elijas.</p>
+          <DatosCobro demo={demo} set={set} />
+        </>
+      ) : (
+        <>
+          <div className="d-pagacon">
+            <span className="d-n">Pagás con</span>
+            <div className="d-seg">
+              {(Object.keys(PAGA) as PagaCon[]).map((x) => (
+                <button key={x} className={demo.pagaCon === x ? "on" : ""} aria-pressed={demo.pagaCon === x} onClick={() => set({ pagaCon: x })}>{PAGA[x].l}</button>
+              ))}
+            </div>
+          </div>
+          <p className="d-n d-pagacon-nota">
+            Cada mes pagás <b>{PAGA[demo.pagaCon].monto(RENT)}</b>. Se convierte solo a {usd(RENT)} tUSD y {people.owner} lo recibe en lo que eligió. Cotización de ejemplo.
+          </p>
+        </>
+      )}
+    </div>
+  );
+}
+
+function Pagos({ demo, set, view, goEnd, goMedio }: { demo: Demo; set: (d: Partial<Demo>) => void; next: () => void; view: ViewRole; goEnd: () => void; goMedio: () => void }) {
   const people = usePeople();
   const tenant = view === "inquilino";
   const [paying, setPaying] = useState(false);
@@ -1069,13 +1202,8 @@ function Pagos({ demo, set, view, goEnd }: { demo: Demo; set: (d: Partial<Demo>)
       </div>
       {view === "propietario" && (
         <div className="d-pagacon d-cobraen">
-          <span className="d-n">Cobrás en</span>
-          <div className="d-seg">
-            {(Object.keys(COBRA) as CobraEn[]).map((x) => (
-              <button key={x} className={demo.cobraEn === x ? "on" : ""} aria-pressed={demo.cobraEn === x} onClick={() => set({ cobraEn: x })}>{COBRA[x].l}</button>
-            ))}
-          </div>
-          <span className="d-n">{people.tenant} paga con lo que quiera; la conversión se hace sola.</span>
+          <span className="d-n">Cobrás en</span> <b>{COBRA[demo.cobraEn].largo.replace("su ", "tu ")}</b>
+          <button className="d-link" onClick={goMedio}>Cambiar</button>
         </div>
       )}
       <div className="d-cal">
@@ -1179,13 +1307,8 @@ function Pagos({ demo, set, view, goEnd }: { demo: Demo; set: (d: Partial<Demo>)
             sel === porPagar ? (
               <>
                 <div className="d-pagacon">
-                  <span className="d-n">Pagás con</span>
-                  <div className="d-seg">
-                    {(Object.keys(PAGA) as PagaCon[]).map((x) => (
-                      <button key={x} className={demo.pagaCon === x ? "on" : ""} aria-pressed={demo.pagaCon === x} onClick={() => set({ pagaCon: x })}>{PAGA[x].l}</button>
-                    ))}
-                  </div>
-                </div>
+                  <span className="d-n">Pagás con</span> <b>{PAGA[demo.pagaCon].medio}</b>
+                  <button className="d-link" onClick={goMedio}>Cambiar</button>                </div>
                 <p className="d-n d-pagacon-nota">
                   Pagás <b>{PAGA[demo.pagaCon].monto(RENT)}</b>. Se convierte solo a {usd(RENT)} tUSD en Cardano y {people.owner} lo recibe en {COBRA[demo.cobraEn].largo}.
                 </p>
@@ -1229,7 +1352,7 @@ function Pagos({ demo, set, view, goEnd }: { demo: Demo; set: (d: Partial<Demo>)
       {paying && porPagar >= 0 && demo.pagaCon !== "cripto" && (
         <Confirmar
           title={`¿Pagar el alquiler de ${MONTHS_LONG[porPagar]}?`}
-          text={<>Pagás <b>{PAGA[demo.pagaCon].monto(RENT)}</b> con {PAGA[demo.pagaCon].medio.toLowerCase()}. Se convierte solo a {usd(RENT)} tUSD, queda registrado en Cardano y {people.owner} lo recibe en {COBRA[demo.cobraEn].largo}. Cotización y costos de ejemplo: ≈ 9,40 USD de conversión, sin comisión nuestra.</>}
+          text={<>Pagás <b>{PAGA[demo.pagaCon].monto(RENT)}</b> con {PAGA[demo.pagaCon].medio.toLowerCase()}. Se convierte solo a {usd(RENT)} tUSD, queda registrado en Cardano y {people.owner} lo recibe en {COBRA[demo.cobraEn].largo}. Cotización y costos de ejemplo: ≈ 9,40 USD de conversión.</>}
           ok="Sí, pagar"
           onOk={() => { setPaying(false); pay(); }}
           onCancel={() => setPaying(false)}
@@ -1876,11 +1999,13 @@ const DASH: Record<ViewRole, Tab[]> = {
     { id: "tablero", label: "Mi garantía" },
     { id: "pagos", label: "Pagos" },
     { id: "impago", label: "Reglas" },
+    { id: "medio", label: "Medio de pago" },
   ],
   propietario: [
     { id: "tablero", label: "Resumen" },
     { id: "pagos", label: "Pagos" },
     { id: "impago", label: "Reglas" },
+    { id: "medio", label: "Datos de cobro" },
   ],
   inmobiliaria: [
     { id: "inmo", label: "Contratos" },
@@ -2103,7 +2228,8 @@ function GuidedDemoInner({
           <Financiar demo={demo} set={set} next={next} goChain={goChain} canSignReal={canSignReal} />
         )}
         {screen === "tablero" && <Tablero demo={demo} next={next} view={view} />}
-        {screen === "pagos" && <Pagos demo={demo} set={set} next={next} view={view} goEnd={() => { setView("inquilino"); setScreen("vuelve"); }} />}
+        {screen === "pagos" && <Pagos demo={demo} set={set} next={next} view={view} goEnd={() => { setView("inquilino"); setScreen("vuelve"); }} goMedio={() => setScreen("medio")} />}
+        {screen === "medio" && <MedioPago demo={demo} set={set} view={view} />}
         {screen === "impago" && <Impago demo={demo} set={set} next={next} />}
         {screen === "liquidar" && <Liquidar demo={demo} set={set} next={next} back={() => { setView("propietario"); setScreen("tablero"); }} />}
         {screen === "vuelve" && <Vuelve set={set} back={() => setScreen("tablero")} />}

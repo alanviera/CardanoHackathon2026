@@ -721,3 +721,21 @@ body { font-size: 17px; }
 .d-pagacon .d-seg { background: var(--d-crema); }
 .d-pagacon-nota { margin: 8px 0 0; }
 .d-cobraen { margin: 14px 0 4px; }
+
+/* Datos de cobro del dueño */
+.d-cobro { flex-basis: 100%; }
+.d-cobro-ver { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 14px; border: 1px solid var(--d-linea); border-radius: 12px; background: #fff; }
+.d-cobro-ver > span { flex: 1; }
+.d-cobro-form { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; padding: 14px; border: 1px solid var(--d-linea); border-radius: 12px; background: #fff; }
+.d-cobro-form label { display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+.d-cobro-form label span { color: var(--d-t2); font-weight: 600; }
+.d-cobro-form input { font: inherit; padding: 9px 11px; border: 1px solid var(--d-linea); border-radius: 9px; }
+.d-cobro-form input[readonly] { background: var(--d-crema); color: var(--d-t2); }
+.d-cobro-form input[aria-invalid="true"] { border-color: var(--d-rojo); }
+.d-cobro-form .d-error { margin: 0; font-size: 12.5px; }
+.d-cobro-acc { grid-column: 1 / -1; display: flex; gap: 8px; justify-content: flex-end; }
+.d-cobro-nota { grid-column: 1 / -1; margin: 0; font-size: 12.5px; }
+@media (max-width: 760px) { .d-cobro-form { grid-template-columns: 1fr; } }
+.d-aparte { max-width: 680px; margin: 6px 0 18px; padding: 10px 14px; background: var(--d-crema); border-radius: 10px; }
+.d-pagacon .d-link { margin-left: 4px; }
+.d-pad .d-cobro { margin-top: 14px; }
