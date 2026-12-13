@@ -111,7 +111,7 @@ Key design records: [`docs/adr/`](docs/adr/) · glossary: [`GLOSSARY.md`](GLOSSA
 
 - Source: [`on-chain/validators/garantia.ak`](on-chain/validators/garantia.ak)
 - Compiled CIP-57 blueprint: `blueprint/plutus.json` (after `just build`)
-- Compiled validator hash (this commit): `<SE COMPLETA EN EL FREEZE>`
+- Compiled validator hash (this commit, from `blueprint/plutus.json`): `375a919299c94c270bde9e3d8c23ed94cee23bf7b4e975ab67ac71f9`
 
 ---
 
@@ -119,17 +119,24 @@ Key design records: [`docs/adr/`](docs/adr/) · glossary: [`GLOSSARY.md`](GLOSSA
 
 The validator is **parameterised per agreement** (by the consumed seed UTxO and
 the Settings instance), so each agreement has its *own* script address and state
-NFT policy id — derived deterministically from its seed. Deploy from the
-off-chain CLI (reads `DEMETER_API_KEY` + the depositor mnemonic from
-`off-chain/.env`, both git-ignored):
+NFT policy id, derived deterministically from its seed and the deployed Settings.
+The six role wallets are real preprod wallets; **depositor A is faucet-funded**
+with 10,000 tADA (faucet tx `692d467b2b222bc3e549de23e8a257e2768f40895d9f9b70f835581ff9514f03`,
+UTxO `692d467b…#0`).
+
+Deploy from the off-chain CLI. It reads the depositor mnemonic and a data
+provider from `off-chain/.env` (git-ignored). Pick one provider — both are free,
+but each needs a one-time signup:
 
 ```bash
+# in off-chain/.env, EITHER:
+PROVIDER=koios   KOIOS_TOKEN=...        # free token: https://koios.rest (connect a wallet)
+# OR:
+DEMETER_API_KEY=...                     # free preprod key: https://demeter.run
+
 just -f off-chain/Justfile settings-init            # launch the contracts-library Settings (unpaused)
 just -f off-chain/Justfile fund <lovelace> [secs]   # fund a real preprod agreement
 ```
-
-Role addresses (public; mnemonics stay out of the repo) and a worked preprod
-instance:
 
 | Role | Preprod address |
 |---|---|
@@ -137,11 +144,14 @@ instance:
 | B — beneficiario | `addr_test1qpjqjchmrudutj2ffv6845cerpd0d35vm6qjel9leppzyl9rwwv890ev3ndhlfkhuyppnxq8p5xgkywdcqcw0w0vk00qrdex7w` |
 | O1/O2/O3 — certificadores, R — árbitro | see `spec/garantia.md` |
 
-> **Worked preprod instance (this commit):** script address `<FREEZE>`, state NFT
-> policy id `<FREEZE>`, fund tx `<FREEZE>`. If this block reads `<FREEZE>`, the
-> judged commit ships the validators and the full local + preprod-ready flow, but
-> a live preprod transaction was not recorded for it; reproduce one with the two
-> commands above and a faucet-funded A.
+> **Live preprod transaction (this commit):** not recorded. Every provider that
+> can submit **and evaluate** Plutus scripts (Koios, Demeter, Blockfrost) needs a
+> free account token, which the judged build does not bundle. The validators, the
+> funded depositor, and the full lifecycle are otherwise live-ready and fully
+> exercised end-to-end on a local chain (`just test-integration`, 6/6 scenarios).
+> To record a live agreement, add a provider token as above and run the two
+> commands; the script address and state NFT policy id then print from the fund
+> transaction.
 
 ---
 

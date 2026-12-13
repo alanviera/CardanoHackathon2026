@@ -4,6 +4,7 @@ import { config as loadDotenv } from "dotenv";
 import {
   BlockfrostProvider,
   customNetwork,
+  KoiosProvider,
   MeshWallet,
   type NetworkInput,
   YaciProvider,
@@ -32,13 +33,17 @@ const demeterUrl = (network: Network, apiKey: string) =>
 //   • INDEXER_URL set → a local devnet is up (e.g. Yaci DevKit). Use a
 //     YaciProvider against its Blockfrost-compatible API; no API key is
 //     needed, and the devnet's faucet (YACI_ADMIN_URL) can fund wallets.
-//   • INDEXER_URL absent → Demeter's Blockfrost-compatible API, which needs
-//     DEMETER_API_KEY.
-export type ChainProvider = BlockfrostProvider | YaciProvider;
+//   • INDEXER_URL absent, PROVIDER=koios → the public Koios API; it submits and
+//     evaluates scripts. Koios requires a free bearer token (KOIOS_TOKEN) — its
+//     public endpoints reject an empty/absent token with 403.
+//   • INDEXER_URL absent, otherwise → Demeter's Blockfrost-compatible API,
+//     which needs DEMETER_API_KEY.
+export type ChainProvider = BlockfrostProvider | YaciProvider | KoiosProvider;
 
 export type ProviderConfig =
   | { kind: "yaci"; url: string; adminUrl?: string }
-  | { kind: "blockfrost"; url: string };
+  | { kind: "blockfrost"; url: string }
+  | { kind: "koios"; network: "api" | "preview" | "preprod"; token: string };
 
 export type GarantiaEnv = {
   network: Network;
@@ -77,18 +82,28 @@ export function loadEnv(
   if (!(network in NETWORK_IDS))
     missing.push("CARDANO_NETWORK (one of preview|preprod|mainnet)");
 
-  // The connection seam: a local devnet (INDEXER_URL) wins over Demeter.
+  // The connection seam: a local devnet (INDEXER_URL) wins; else the provider
+  // is PROVIDER=koios (keyless) or Demeter (DEMETER_API_KEY).
+  const providerKind = (process.env.PROVIDER ?? "").trim().toLowerCase();
+  const net: Network = network in NETWORK_IDS ? network : "preview";
   let provider: ProviderConfig;
   if (indexerUrl) {
     const adminUrl = (process.env.YACI_ADMIN_URL ?? "").trim();
     provider = { kind: "yaci", url: indexerUrl, adminUrl: adminUrl || undefined };
+  } else if (providerKind === "koios") {
+    // Public Koios: network is preprod | preview | api (mainnet). Needs a free
+    // bearer token (the public endpoints 403 an empty token).
+    const koiosNet = net === "mainnet" ? "api" : net;
+    const token = (process.env.KOIOS_TOKEN ?? "").trim();
+    if (!token) missing.push("KOIOS_TOKEN (free from https://koios.rest; or use DEMETER_API_KEY)");
+    provider = { kind: "koios", network: koiosNet, token };
   } else {
     const apiKey = (process.env.DEMETER_API_KEY ?? "").trim();
-    if (!apiKey) missing.push("DEMETER_API_KEY (or start a local devnet: INDEXER_URL)");
-    provider = {
-      kind: "blockfrost",
-      url: demeterUrl(network in NETWORK_IDS ? network : "preview", apiKey),
-    };
+    if (!apiKey)
+      missing.push(
+        "DEMETER_API_KEY (or set PROVIDER=koios for keyless, or start a local devnet: INDEXER_URL)",
+      );
+    provider = { kind: "blockfrost", url: demeterUrl(net, apiKey) };
   }
 
   // A signing wallet is needed in both modes.
@@ -113,6 +128,10 @@ export function createProvider(config: ProviderConfig): ChainProvider {
     return config.adminUrl
       ? new YaciProvider(config.url, config.adminUrl)
       : new YaciProvider(config.url);
+  }
+  if (config.kind === "koios") {
+    // network + bearer token ctor (the public endpoints require the token).
+    return new KoiosProvider(config.network, config.token);
   }
   // A URL (not a project id) selects Mesh's custom-endpoint mode.
   return new BlockfrostProvider(config.url);
