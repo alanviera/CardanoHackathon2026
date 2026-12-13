@@ -2215,6 +2215,7 @@ function GuidedDemoInner({
   setScreen,
   goChain,
   canSignReal,
+  barraExtra,
 }: {
   screen: ScreenId;
   setScreen: (s: ScreenId) => void;
@@ -2222,6 +2223,8 @@ function GuidedDemoInner({
   onConnect: (w: ConnectedWallet) => void;
   goChain: () => void;
   canSignReal: boolean;
+  /** Va en la barra, al lado de la marca (el selector Demo / En la cadena). */
+  barraExtra?: ReactNode;
 }) {
   const [demo, setDemo] = useState<Demo>(loadDemo);
   useEffect(() => {
@@ -2297,6 +2300,7 @@ function GuidedDemoInner({
       <div className="d-frame" key={screen}>
         <div className="d-barra">
           <a className="d-home" href="/" title="Inicio"><b><Key size={20} /> Garantía <small>en Cardano</small></b></a>
+          {barraExtra}
           {demo.funded && (onboarding ? startRole : view) === "inquilino" && (
             <span className="d-ahorro" title="Lo que tenés guardado y vuelve a vos al terminar el contrato">
               Mi ahorro · <b>USD 2.025</b>
