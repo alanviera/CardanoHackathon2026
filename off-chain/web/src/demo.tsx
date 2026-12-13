@@ -1,7 +1,7 @@
 // Guided demo screens (pitch flow). Everything here runs with sample data in
 // the browser; the real on-chain flows (wallet, fund, read state) live in the
 // "En la cadena" tab of App.tsx and are untouched.
-import { useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 
 import type { ConnectedWallet } from "./wallet.js";
 
@@ -20,8 +20,8 @@ const usd = (n: number) => nf.format(Math.round(n));
 
 const PHOTO = {
   lucia: "https://images.unsplash.com/photo-1758273705867-c7d3d0eac839?w=400&q=70&fit=crop",
-  jorge: "https://images.unsplash.com/photo-1758598303701-e781c5cd30ce?w=400&q=70&fit=crop",
-  inmo: "https://images.unsplash.com/photo-1758598306263-1da3d660a056?w=400&q=70&fit=crop",
+  jorge: "https://images.unsplash.com/photo-1626891330731-b918dff0aec0?w=400&q=70&fit=crop",
+  inmo: "https://images.unsplash.com/photo-1758518729922-3a9e7b62b4c9?w=400&q=70&fit=crop",
 };
 
 type MonthState = "ent" | "cad" | "pen" | "imp" | "fut";
@@ -33,7 +33,12 @@ const MONTH_LABEL: Record<MonthState, string> = {
   fut: "",
 };
 
+type Role = "" | "inquilino" | "propietario" | "inmobiliaria";
+type Wallet = "" | "Eternl" | "Lace" | "mail";
 type Demo = {
+  role: Role;
+  name: string;
+  wallet: Wallet;
   months: MonthState[];
   accepted: boolean;
   funded: boolean;
@@ -41,6 +46,9 @@ type Demo = {
 };
 
 const START: Demo = {
+  role: "",
+  name: "",
+  wallet: "",
   months: ["ent", "ent", "ent", "ent", "cad", "pen", "fut", "fut", "fut", "fut", "fut", "fut"],
   accepted: false,
   funded: false,
@@ -55,6 +63,20 @@ function loadDemo(): Demo {
     return START;
   }
 }
+
+// Personas de la demo: quien entra reemplaza a la persona de ejemplo de su rol.
+const EXAMPLE = { inquilino: "Lucía", propietario: "Jorge", inmobiliaria: "Inmobiliaria Sur" } as const;
+type People = { tenant: string; owner: string; agency: string };
+function peopleOf(d: Demo): People {
+  const n = (d.name ?? "").trim();
+  return {
+    tenant: d.role === "inquilino" && n ? n : EXAMPLE.inquilino,
+    owner: d.role === "propietario" && n ? n : EXAMPLE.propietario,
+    agency: d.role === "inmobiliaria" && n ? n : EXAMPLE.inmobiliaria,
+  };
+}
+const PeopleCtx = createContext<People>(peopleOf(START));
+const usePeople = () => useContext(PeopleCtx);
 
 export const SCREENS = [
   { id: "entrar", n: 1, title: "Entrar", who: "Bienvenida" },
@@ -169,9 +191,22 @@ const ROLES = [
   },
 ] as const;
 
-function Entrar({ next }: { connected: ConnectedWallet | null; onConnect: (w: ConnectedWallet) => void; next: () => void }) {
+const NAME_HINTS: Record<Exclude<Role, "">, { label: string; ac: string; ph: string; list: string[] }> = {
+  inquilino: { label: "Tu nombre", ac: "name", ph: "Ej.: Lucía Fernández", list: ["Lucía Fernández", "Martín Gómez", "Sofía Ramírez"] },
+  propietario: { label: "Tu nombre", ac: "name", ph: "Ej.: Jorge Medina", list: ["Jorge Medina", "Ana López", "Carlos Pereyra"] },
+  inmobiliaria: { label: "Nombre de la inmobiliaria", ac: "organization", ph: "Ej.: Inmobiliaria Sur", list: ["Inmobiliaria Sur", "Propiedades Centro", "Estudio Norte"] },
+};
+
+function Entrar({ demo, set, next }: { demo: Demo; set: (d: Partial<Demo>) => void; next: () => void }) {
   const [open, setOpen] = useState(false);
-  const [role, setRole] = useState<string | null>(null);
+  const [role, setRole] = useState<Role>(demo.role);
+  const [name, setName] = useState(demo.name);
+  const ok = !!role && name.trim().length > 1;
+  const go = (wallet: Wallet) => {
+    set({ role, name: name.trim(), wallet });
+    next();
+  };
+  const hint = role ? NAME_HINTS[role] : null;
   return (
     <div className="d-pad d-ancho">
       <h1 className="d-h">¿Quién sos en este alquiler?</h1>
@@ -184,7 +219,10 @@ function Entrar({ next }: { connected: ConnectedWallet | null; onConnect: (w: Co
             className={`d-carta d-sube ${role === r.id ? "on" : ""}`}
             style={{ animationDelay: `${i * 0.1}s` }}
             aria-pressed={role === r.id}
-            onClick={() => setRole(r.id)}
+            onClick={() => {
+              if (role !== r.id) setName(demo.role === r.id ? demo.name : EXAMPLE[r.id]);
+              setRole(r.id);
+            }}
           >
             <span className="d-cara" style={{ backgroundImage: `url(${r.photo})` }}><b>{r.label}</b></span>
             <span className="d-dorso"><b>{r.label}</b>{r.back}</span>
@@ -192,20 +230,39 @@ function Entrar({ next }: { connected: ConnectedWallet | null; onConnect: (w: Co
         ))}
       </div>
       <div className={`d-entrar ${role ? "on" : ""}`}>
-        <p className="d-n">{role ? "¿Cómo querés entrar?" : "Elegí tu rol para seguir."}</p>
-        <button className="d-btn d-bt d-big" disabled={!role} onClick={() => setOpen((o) => !o)}>
+        {hint ? (
+          <div className="d-nombre">
+            <label className="d-n" htmlFor="d-nom">{hint.label}</label>
+            <input
+              id="d-nom"
+              name={hint.ac}
+              autoComplete={hint.ac}
+              list="d-nom-sug"
+              placeholder={hint.ph}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              onFocus={(e) => e.target.select()}
+            />
+            <datalist id="d-nom-sug">
+              {hint.list.map((x) => <option key={x} value={x} />)}
+            </datalist>
+          </div>
+        ) : (
+          <p className="d-n">Elegí tu rol para seguir.</p>
+        )}
+        <button className="d-btn d-bt d-big" disabled={!ok} onClick={() => setOpen((o) => !o)}>
           Con mi billetera
           <small>Eternl o Lace · firmás vos</small>
         </button>
         {open && (
           <div className="d-wallets">
             {["Eternl", "Lace"].map((w) => (
-              <button key={w} className="d-btn d-bb" onClick={next}>{w}</button>
+              <button key={w} className="d-btn d-bb" onClick={() => go(w as Wallet)}>{w}</button>
             ))}
             <p className="d-n">Maqueta: no se conecta ninguna billetera real.</p>
           </div>
         )}
-        <button className="d-btn d-bb d-big" disabled={!role} onClick={next}>
+        <button className="d-btn d-bb d-big" disabled={!ok} onClick={() => go("mail")}>
           Sin cripto, con mi mail
           <small>En pesos · datos de ejemplo</small>
         </button>
@@ -263,46 +320,148 @@ function Simular({ next }: { next: () => void }) {
   );
 }
 
-// ── 3B · Aceptación ─────────────────────────────────────────────────────────
-const RULES = [
-  "La cobertura es de hasta USD 2.025 (2,7 meses). No hay respaldo extra.",
-  "Cobro el saldo solo con 2 meses seguidos impagos y acreditados.",
-  "Se cobra una sola vez y entero. No hay pagos parciales.",
-  "Si Lucía cumple, el saldo vuelve a ella.",
-];
+// ── Firma simulada: con la billetera vinculada o con un código por mail ─────
+function Firma({ demo, set, label, onSigned }: { demo: Demo; set: (d: Partial<Demo>) => void; label: string; onSigned: () => void }) {
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (!busy) return;
+    const t = setTimeout(() => {
+      setBusy(false);
+      onSigned();
+    }, 1300);
+    return () => clearTimeout(t);
+  }, [busy, onSigned]);
+  if (!demo.wallet)
+    return (
+      <div className="d-firma">
+        <p className="d-n">Para firmar, vinculá cómo vas a hacerlo:</p>
+        <div className="d-flex d-gap">
+          <button className="d-btn d-bb" onClick={() => set({ wallet: "Eternl" })}>Billetera Eternl</button>
+          <button className="d-btn d-bb" onClick={() => set({ wallet: "Lace" })}>Billetera Lace</button>
+          <button className="d-btn d-bb" onClick={() => set({ wallet: "mail" })}>Código por mail</button>
+        </div>
+      </div>
+    );
+  const how = demo.wallet === "mail" ? "con el código que te llegó por mail" : `con ${demo.wallet}`;
+  return (
+    <div className="d-firma">
+      <button className="d-btn d-bt d-wide" disabled={busy} onClick={() => setBusy(true)}>
+        {busy ? (demo.wallet === "mail" ? "Verificando el código…" : `Esperando la firma en ${demo.wallet}…`) : `${label} ${how}`}
+      </button>
+      <p className="d-n">
+        {demo.wallet === "mail" ? "Vinculado por mail" : `Billetera vinculada: ${demo.wallet}`} ·{" "}
+        <button className="d-link" onClick={() => set({ wallet: "" })}>cambiar</button> · Maqueta: no se firma nada real.
+      </p>
+    </div>
+  );
+}
+
+// ── 3B · Aceptación (cambia según quién entró) ────────────────────────────
+function acceptCopy(role: Role, p: People) {
+  if (role === "inquilino")
+    return {
+      photo: PHOTO.lucia,
+      title: "Antes de aceptar, confirmá que entendés",
+      sub: `Propuesta GAR-0412 · Depto 4.º B · ${p.owner} ya aceptó`,
+      rules: [
+        "Pongo 3 meses de alquiler: el 10 % son costos y el resto queda guardado.",
+        `${p.owner} cobra el saldo solo si faltan 2 meses seguidos, acreditados.`,
+        "Un solo mes sin pagar no alcanza para que cobre.",
+        "Si cumplo el contrato, el saldo vuelve a mí al terminar.",
+      ],
+      cta: "Aceptar la propuesta",
+    };
+  if (role === "inmobiliaria")
+    return {
+      photo: PHOTO.inmo,
+      title: "Antes de enviar la propuesta, confirmá que la entendés",
+      sub: `Propuesta GAR-0412 · Depto 4.º B · faltan ${p.tenant} y ${p.owner}`,
+      rules: [
+        "La cobertura es de hasta USD 2.025 (2,7 meses). No hay respaldo extra.",
+        `${p.owner} cobra el saldo solo con 2 meses seguidos impagos y acreditados.`,
+        `Si ${p.tenant} cumple, el saldo vuelve a ${p.tenant}.`,
+        "Como inmobiliaria, nunca tocamos ni movemos la plata.",
+      ],
+      cta: "Enviar la propuesta a las dos partes",
+    };
+  return {
+    photo: PHOTO.jorge,
+    title: "Antes de aceptar, confirmá que entendés",
+    sub: `Propuesta GAR-0412 · Depto 4.º B · ${p.tenant} ya aceptó`,
+    rules: [
+      "La cobertura es de hasta USD 2.025 (2,7 meses). No hay respaldo extra.",
+      "Cobro el saldo solo con 2 meses seguidos impagos y acreditados.",
+      "Se cobra una sola vez y entero. No hay pagos parciales.",
+      `Si ${p.tenant} cumple, el saldo vuelve a ${p.tenant}.`,
+    ],
+    cta: "Aceptar la propuesta",
+  };
+}
+function Llave({ name, on, note }: { name: string; on: boolean; note: string }) {
+  return (
+    <div className={`d-llave ${on ? "on" : ""}`}>
+      <Key size={46} />
+      <b>{name}</b>
+      <span>{note}</span>
+    </div>
+  );
+}
 function Aceptar({ demo, set, next }: { demo: Demo; set: (d: Partial<Demo>) => void; next: () => void }) {
-  const [checked, setChecked] = useState<boolean[]>(RULES.map(() => demo.accepted));
+  const people = usePeople();
+  const c = acceptCopy(demo.role, people);
+  const [checked, setChecked] = useState<boolean[]>(c.rules.map(() => demo.accepted));
+  const [signed, setSigned] = useState(demo.accepted);
   const n = checked.filter(Boolean).length;
+  const all = n === c.rules.length;
+  const me: "tenant" | "owner" | "agency" = demo.role === "inquilino" ? "tenant" : demo.role === "inmobiliaria" ? "agency" : "owner";
+  const tenantOn = me === "owner" || (me === "tenant" && signed);
+  const ownerOn = me === "tenant" || (me === "owner" && signed);
+  const onSigned = useMemo(() => () => {
+    setSigned(true);
+    set({ accepted: true });
+  }, [set]);
   return (
     <div className="d-pad">
       <div className="d-flex d-gap">
-        <img className="d-av" src={PHOTO.jorge} alt="" />
+        <img className="d-av" src={c.photo} alt="" />
         <div>
-          <h1 className="d-h d-h-sm">Antes de aceptar, confirmá que entendés</h1>
-          <p className="d-n">Propuesta GAR-0412 · Depto 4.º B · Lucía ya aceptó</p>
+          <h1 className="d-h d-h-sm">{c.title}</h1>
+          <p className="d-n">{c.sub}</p>
         </div>
       </div>
-      <div className="d-bar"><i style={{ width: `${(n / RULES.length) * 100}%` }} /></div>
-      {RULES.map((r, k) => (
+      <div className="d-bar"><i style={{ width: `${(n / c.rules.length) * 100}%` }} /></div>
+      {c.rules.map((r, k) => (
         <label key={k} className={`d-chk ${checked[k] ? "on" : ""}`}>
           <input
             type="checkbox"
             checked={checked[k]}
-            onChange={(e) => setChecked(checked.map((c, j) => (j === k ? e.target.checked : c)))}
+            onChange={(e) => setChecked(checked.map((x, j) => (j === k ? e.target.checked : x)))}
           />
           {r}
         </label>
       ))}
-      <button
-        className="d-btn d-bt d-wide"
-        disabled={n < RULES.length}
-        onClick={() => {
-          set({ accepted: true });
-          next();
-        }}
-      >
-        Aceptar la propuesta
-      </button>
+      {all && (
+        <div className="d-sube">
+          <p className="d-s d-mt">
+            {me === "agency"
+              ? "La garantía se activa cuando firman las dos partes. La inmobiliaria no firma: nunca toca la plata."
+              : signed
+                ? "Las dos llaves encajan: la propuesta queda lista."
+                : `Falta tu llave, ${me === "tenant" ? people.tenant : people.owner}.`}
+          </p>
+          <div className="d-llaves">
+            <Llave name={people.tenant} on={tenantOn} note={tenantOn ? (me === "tenant" ? "firmaste recién" : "aceptó el 28/11") : me === "tenant" ? "falta tu firma" : "falta su firma"} />
+            <Llave name={people.owner} on={ownerOn} note={ownerOn ? (me === "owner" ? "firmaste recién" : "aceptó el 28/11") : me === "owner" ? "falta tu firma" : "falta su firma"} />
+          </div>
+          {me === "agency" ? (
+            <button className="d-btn d-bt d-wide" onClick={() => { set({ accepted: true }); next(); }}>{c.cta}</button>
+          ) : signed ? (
+            <button className="d-btn d-bt d-wide" onClick={next}>Seguir</button>
+          ) : (
+            <Firma demo={demo} set={set} label="Poner mi llave y aceptar" onSigned={onSigned} />
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -322,6 +481,8 @@ function Financiar({
   canSignReal: boolean;
 }) {
   const [stage, setStage] = useState(demo.funded ? 3 : 0);
+  const people = usePeople();
+  const startDeposit = useMemo(() => () => setStage(1), []);
   useEffect(() => {
     if (stage === 0 || stage === 3) return;
     const t = setTimeout(() => setStage((s) => s + 1), 1100);
@@ -333,7 +494,29 @@ function Financiar({
 
   return (
     <div className="d-pad">
-      <h1 className="d-h">{stage === 3 ? "Tu garantía está guardada" : "Confirmá tu depósito"}</h1>
+      {stage === 3 ? (
+        <div className="d-ticket-wrap">
+          <h1 className="d-h d-h-sm">Tu garantía está guardada</h1>
+          <div className="d-ticket d-sube">
+            <div className="d-flex d-between">
+              <b className="d-ticket-marca"><Key size={20} /> Garantía</b>
+              <span className="d-n">01/12/2026</span>
+            </div>
+            <div className="d-ticket-monto"><small>USD</small>2.025</div>
+            <p className="d-n">guardados para {demo.role === "inquilino" ? "vos" : people.tenant} · Depto 4.º B</p>
+            <Row k="Pusiste" v="2.250" />
+            <Row k="Costos (10 %)" v="225" />
+            <Row k="Cubre" v="2,7 meses de alquiler" />
+            <div className="d-ticket-pie">
+              <code>tx 9f3a…c21e</code>
+              <span className="d-tag d-tag-ok">Confirmado en Cardano</span>
+            </div>
+          </div>
+          <button className="d-btn d-bt d-mt" onClick={next}>Ver mi garantía</button>
+        </div>
+      ) : (
+      <>
+      <h1 className="d-h">Confirmá tu depósito</h1>
       <p className="d-s">
         {stage === 0 ? "Una vez firmado no se puede deshacer." : "Si algo falla, reintentamos sin cobrarte dos veces."}
       </p>
@@ -348,22 +531,23 @@ function Financiar({
       <Row k="Costos informados" v="− 225" />
       <Row k="Queda bloqueado" v="2.025" strong />
       {stage === 0 && (
-        <div className="d-flex d-gap d-mt">
-          <button className="d-btn d-bt" onClick={() => setStage(1)}>Firmar y depositar</button>
+        <div className="d-mt">
+          <Firma demo={demo} set={set} label="Firmar y depositar" onSigned={startDeposit} />
           {canSignReal && (
-            <button className="d-btn d-bb" onClick={goChain}>Firmar en preprod con mi billetera</button>
+            <button className="d-btn d-bb d-mt" onClick={goChain}>Firmar en preprod con mi billetera</button>
           )}
         </div>
       )}
-      {stage === 3 && (
-        <button className="d-btn d-bt d-mt" onClick={next}>Ver mi garantía</button>
+      </>
       )}
     </div>
   );
 }
 
 // ── 5A · Tablero ────────────────────────────────────────────────────────────
-function Tablero({ demo, next }: { demo: Demo; next: () => void }) {
+function Tablero({ demo, next, view, goEnd }: { demo: Demo; next: () => void; view: ViewRole; goEnd: () => void }) {
+  const people = usePeople();
+  const owner = view === "propietario";
   const paid = demo.months.filter((m) => m === "ent" || m === "cad").length;
   const due = demo.months.findIndex((m) => m === "pen");
   const v = useCountUp(2025, demo.funded);
@@ -381,20 +565,33 @@ function Tablero({ demo, next }: { demo: Demo; next: () => void }) {
       </div>
       <div>
         <span className="d-tag d-tag-ok">{demo.closed ? "Cerrada" : "Activa"}</span>
-        <h1 className="d-h">Cubre 2,7 meses de alquiler</h1>
-        <p className="d-s">Si cumplís, al final vuelven a vos.</p>
-        <Row k="Próximo pago" v={due >= 0 ? `10/${String(((due + 11) % 12) + 1).padStart(2, "0")} · ${RENT}` : "—"} />
+        <h1 className="d-h">{owner ? `Garantía de ${people.tenant}` : "Cubre 2,7 meses de alquiler"}</h1>
+        <p className="d-s">
+          {owner ? "Cubre 2,7 meses de alquiler. Si faltan dos meses seguidos, se libera a tu favor." : "Si cumplís, al final vuelven a vos."}
+        </p>
+        <Row k={owner ? "Próximo cobro de alquiler" : "Próximo pago"} v={due >= 0 ? `10/${String(((due + 11) % 12) + 1).padStart(2, "0")} · ${RENT}` : "—"} />
         <Row k="Meses al día" v={`${paid} de 12`} />
-        <Row k="Pusiste / costos" v="2.250 / 225" />
+        <Row k={owner ? "Depositado / costos" : "Pusiste / costos"} v="2.250 / 225" />
         <Row k="Renovación" v="01/12/2027" />
-        <button className="d-btn d-bt d-mt" onClick={next}>Ver mis pagos</button>
+        <button className="d-btn d-bt d-mt" onClick={next}>{owner ? "Ver los pagos" : "Ver mis pagos"}</button>
+        <div className="d-linea" aria-label="Plazo del contrato">
+          <div className="d-linea-barra"><i style={{ width: `${(paid / 12) * 100}%` }} /><b style={{ left: `${(paid / 12) * 100}%` }} /></div>
+          <div className="d-linea-et"><span>Inicio · 01/12/2026</span><span>Hoy</span><span>Fin · 30/11/2027</span></div>
+          {owner ? (
+            <p className="d-n">Al terminar, si se cumplió, el saldo vuelve a {people.tenant}.</p>
+          ) : (
+            <button className="d-link" onClick={goEnd}>Simular el fin del contrato →</button>
+          )}
+        </div>
       </div>
     </div>
   );
 }
 
 // ── 6A · Pagos ──────────────────────────────────────────────────────────────
-function Pagos({ demo, set, next }: { demo: Demo; set: (d: Partial<Demo>) => void; next: () => void }) {
+function Pagos({ demo, set, next, view }: { demo: Demo; set: (d: Partial<Demo>) => void; next: () => void; view: ViewRole }) {
+  const people = usePeople();
+  const tenant = view === "inquilino";
   const due = demo.months.findIndex((m) => m === "pen");
   const ok = !demo.months.includes("imp");
   function pay() {
@@ -410,7 +607,7 @@ function Pagos({ demo, set, next }: { demo: Demo; set: (d: Partial<Demo>) => voi
   return (
     <div className="d-pad">
       <div className="d-flex d-between">
-        <h1 className="d-h d-h-sm">Tus pagos · 2026/27</h1>
+        <h1 className="d-h d-h-sm">{tenant ? "Tus pagos" : `Pagos de ${people.tenant}`} · 2026/27</h1>
         <span className={`d-tag ${ok ? "d-tag-ok" : "d-tag-imp"}`}>{ok ? "Al día" : "Con impagos"}</span>
       </div>
       <div className="d-cal">
@@ -428,12 +625,14 @@ function Pagos({ demo, set, next }: { demo: Demo; set: (d: Partial<Demo>) => voi
         <span><i className="e-imp" />Impago acreditado</span>
       </div>
       <div className="d-flex d-gap d-mt">
-        {due >= 0 && (
+        {tenant && due >= 0 && (
           <button className="d-btn d-bt" onClick={pay}>
             Pagar {MONTHS_LONG[due]} · {RENT}
           </button>
         )}
-        <button className="d-btn d-bb" onClick={next}>¿Y si no pago?</button>
+        <button className="d-btn d-bb" onClick={next}>
+          {tenant ? "¿Y si no pago?" : view === "propietario" ? "¿Cuándo puedo cobrar?" : "Ver las reglas"}
+        </button>
       </div>
       <p className="d-n d-mt">Sin comisión nuestra. Costos externos de red y conversión, aprox. 9,40 USD.</p>
     </div>
@@ -441,33 +640,38 @@ function Pagos({ demo, set, next }: { demo: Demo; set: (d: Partial<Demo>) => voi
 }
 
 // ── 7A · Regla de impago ────────────────────────────────────────────────────
-function rule(unpaid: boolean[]) {
+function rule(unpaid: boolean[], p: People) {
   const total = unpaid.filter(Boolean).length;
   const seguidos = unpaid.some((u, k) => k > 0 && u && unpaid[k - 1]);
   if (seguidos)
     return {
       cls: "imp",
       t: "Se habilita la liquidación",
-      d: "Hay dos meses seguidos impagos. Si están acreditados y no hay disputa, Jorge cobra los 2.025, una sola vez.",
+      d: `Hay dos meses seguidos impagos. Si están acreditados y no hay disputa, ${p.owner} cobra los 2.025, una sola vez.`,
     };
   if (total > 1) return { cls: "rev", t: "No se habilita: no son seguidos", d: "Hay impagos, pero separados. La regla pide dos meses consecutivos." };
-  if (total === 1) return { cls: "rev", t: "Un impago solo no alcanza", d: "Lucía recibe un aviso para ponerse al día. La garantía sigue intacta." };
-  return { cls: "ok", t: "Todo al día", d: "Al terminar, los 2.025 vuelven a Lucía." };
+  if (total === 1) return { cls: "rev", t: "Un impago solo no alcanza", d: `${p.tenant} recibe un aviso para ponerse al día. La garantía sigue intacta.` };
+  return { cls: "ok", t: "Todo al día", d: `Al terminar, los 2.025 vuelven a ${p.tenant}.` };
 }
 function Impago({ set, next }: { set: (d: Partial<Demo>) => void; next: () => void }) {
-  const [unpaid, setUnpaid] = useState<boolean[]>(MONTHS.map((_, k) => k === 6));
-  const r = rule(unpaid);
+  // Los pagos se aplican siempre al mes más viejo: no puede quedar un mes suelto sin pagar.
+  // Se elige desde qué mes se deja de pagar; ese mes y los siguientes quedan impagos.
+  const [from, setFrom] = useState<number | null>(MONTHS.length - 2);
+  const unpaid = MONTHS.map((_, k) => from !== null && k >= from);
+  const p = usePeople();
+  const r = rule(unpaid, p);
   return (
     <div className="d-pad">
       <h1 className="d-h d-h-sm">¿Cuándo cobra el dueño?</h1>
-      <p className="d-s">Tocá un mes para marcarlo como impago.</p>
+      <p className="d-s">Tocá desde qué mes se deja de pagar.</p>
+      <p className="d-n">Cada pago cubre primero el mes más viejo, así que no puede quedar un mes suelto sin pagar.</p>
       <div className="d-cal">
         {MONTHS.map((m, k) => (
           <button
             key={m}
             className={`d-mes e-${unpaid[k] ? "imp" : "ent"}`}
             aria-pressed={unpaid[k]}
-            onClick={() => setUnpaid(unpaid.map((u, j) => (j === k ? !u : u)))}
+            onClick={() => setFrom(from === k ? null : k)}
           >
             {m}
             <small>{unpaid[k] ? "impago" : "pagado"}</small>
@@ -483,11 +687,11 @@ function Impago({ set, next }: { set: (d: Partial<Demo>) => void; next: () => vo
         <button
           className="d-btn d-bn d-mt"
           onClick={() => {
-            set({ months: MONTHS.map((_, k): MonthState => (unpaid[k] ? "imp" : k < 6 ? "ent" : "fut")) });
+            set({ months: MONTHS.map((_, k): MonthState => (unpaid[k] ? "imp" : "ent")) });
             next();
           }}
         >
-          Ver la liquidación como Jorge
+          Ver la liquidación como {p.owner}
         </button>
       )}
     </div>
@@ -496,6 +700,7 @@ function Impago({ set, next }: { set: (d: Partial<Demo>) => void; next: () => vo
 
 // ── 8B · Liquidación (mantener apretado) ────────────────────────────────────
 function Liquidar({ demo, set, next }: { demo: Demo; set: (d: Partial<Demo>) => void; next: () => void }) {
+  const people = usePeople();
   const [p, setP] = useState(demo.closed === "owner" ? 100 : 0);
   const timer = useRef<number | null>(null);
   const done = p >= 100;
@@ -526,7 +731,7 @@ function Liquidar({ demo, set, next }: { demo: Demo; set: (d: Partial<Demo>) => 
   return (
     <div className="d-pad">
       <span className="d-tag d-tag-imp">Esto no se puede deshacer</span>
-      <h1 className="d-h">{done ? "Recibiste el saldo de la garantía" : "Cobrar la garantía de Lucía"}</h1>
+      <h1 className="d-h">{done ? "Recibiste el saldo de la garantía" : `Cobrar la garantía de ${people.tenant}`}</h1>
       <Row k="Impagos seguidos acreditados" v={imp.length ? imp.join(" y ") : "junio y julio"} />
       <Row k="Revisión" v="sin disputas abiertas" />
       <Row k="Recibís" v="2.025 tUSD, todo el saldo" strong />
@@ -605,11 +810,55 @@ function Inmo() {
 }
 
 // ── Guided demo shell ───────────────────────────────────────────────────────
+// Pasos numerados solo al inicio (según el rol). Después, un tablero con pestañas por rol.
+type ViewRole = Exclude<Role, "">;
+type Tab = { id: ScreenId; label: string };
+const ONBOARD: Record<ViewRole, Tab[]> = {
+  inquilino: [
+    { id: "entrar", label: "Entrar" },
+    { id: "simular", label: "Simular" },
+    { id: "aceptar", label: "Aceptar" },
+    { id: "financiar", label: "Depositar" },
+  ],
+  propietario: [
+    { id: "entrar", label: "Entrar" },
+    { id: "aceptar", label: "Aceptar" },
+  ],
+  inmobiliaria: [
+    { id: "entrar", label: "Entrar" },
+    { id: "simular", label: "Armar propuesta" },
+    { id: "aceptar", label: "Enviar" },
+  ],
+};
+const DASH: Record<ViewRole, Tab[]> = {
+  inquilino: [
+    { id: "tablero", label: "Mi garantía" },
+    { id: "pagos", label: "Pagos" },
+    { id: "impago", label: "Reglas" },
+  ],
+  propietario: [
+    { id: "tablero", label: "Resumen" },
+    { id: "pagos", label: "Pagos" },
+    { id: "impago", label: "Reglas" },
+  ],
+  inmobiliaria: [
+    { id: "inmo", label: "Contratos" },
+    { id: "pagos", label: "Pagos" },
+    { id: "impago", label: "Reglas" },
+  ],
+};
+const ROLE_LABEL: Record<ViewRole, string> = { inquilino: "Inquilino/a", propietario: "Propietario/a", inmobiliaria: "Inmobiliaria" };
+const isOnboard = (id: ScreenId) => id === "entrar" || id === "simular" || id === "aceptar" || id === "financiar";
+function roleForScreen(id: ScreenId, fallback: ViewRole): ViewRole {
+  if (DASH[fallback].some((t) => t.id === id)) return fallback;
+  if (id === "inmo") return "inmobiliaria";
+  if (id === "liquidar") return "propietario";
+  return "inquilino";
+}
+
 export function GuidedDemo({
   screen,
   setScreen,
-  connected,
-  onConnect,
   goChain,
   canSignReal,
 }: {
@@ -625,55 +874,141 @@ export function GuidedDemo({
     localStorage.setItem(KEY, JSON.stringify(demo));
   }, [demo]);
   const set = useMemo(() => (d: Partial<Demo>) => setDemo((x) => ({ ...x, ...d })), []);
-  const idx = SCREENS.findIndex((s) => s.id === screen);
-  const meta = SCREENS[idx];
-  const next = () => setScreen(SCREENS[Math.min(SCREENS.length - 1, idx + 1)].id);
-  const prev = () => setScreen(SCREENS[Math.max(0, idx - 1)].id);
+  const people = peopleOf(demo);
+  const onboarding = isOnboard(screen);
+
+  // Rol del recorrido inicial: el elegido; si se llega desde la landing a «Aceptar», el del dueño.
+  const startRole: ViewRole = demo.role || (screen === "aceptar" ? "propietario" : "inquilino");
+  const steps = ONBOARD[startRole];
+  const stepIdx = steps.findIndex((t) => t.id === screen);
+
+  // Rol que mira el tablero: el elegido, o el que corresponde a la pestaña pedida.
+  const [view, setView] = useState<ViewRole>(() => roleForScreen(screen, demo.role || "inquilino"));
+  useEffect(() => {
+    if (!onboarding) setView((v) => roleForScreen(screen, v));
+  }, [screen, onboarding]);
+  useEffect(() => {
+    if (demo.role) setView(demo.role);
+  }, [demo.role]);
+  const tabs = DASH[view];
+
+  const goDash = (r: ViewRole) => {
+    setView(r);
+    setScreen(DASH[r][0].id);
+  };
+  const next = () => {
+    if (onboarding) {
+      const r: ViewRole = demo.role || startRole;
+      const seq = ONBOARD[r];
+      const i = seq.findIndex((t) => t.id === screen);
+      if (i >= 0 && i < seq.length - 1) setScreen(seq[i + 1].id);
+      else goDash(r);
+      return;
+    }
+    if (screen === "impago") {
+      setView("propietario");
+      setScreen("liquidar");
+      return;
+    }
+    if (screen === "liquidar") {
+      setView("inquilino");
+      setScreen("vuelve");
+      return;
+    }
+    const i = tabs.findIndex((t) => t.id === screen);
+    if (i >= 0 && i < tabs.length - 1) setScreen(tabs[i + 1].id);
+  };
+  const prev = () => {
+    if (stepIdx > 0) setScreen(steps[stepIdx - 1].id);
+  };
   const reset = () => {
     setDemo(START);
+    setView("inquilino");
     setScreen("entrar");
   };
 
+  const personOf = (r: ViewRole) => (r === "inquilino" ? people.tenant : r === "propietario" ? people.owner : people.agency);
+  const who = screen === "entrar" ? "Bienvenida" : onboarding ? personOf(startRole) : personOf(view);
+
   return (
-    <>
+    <PeopleCtx.Provider value={people}>
       <div className="d-frame" key={screen}>
         <div className="d-barra">
           <b><Key size={18} /> Garantía</b>
-          <span>{meta.who}</span>
+          <span>{who}</span>
+          {demo.funded && (onboarding ? startRole : view) === "inquilino" && (
+            <span className="d-ahorro" title="Lo que tenés guardado y vuelve a vos al terminar el contrato">
+              Mi ahorro · <b>USD 2.025</b>
+            </span>
+          )}
           <span className="d-r">Red de prueba · datos de ejemplo</span>
         </div>
-        {screen === "entrar" && <Entrar connected={connected} onConnect={onConnect} next={next} />}
+        {!onboarding && (
+          <div className="d-panel">
+            <nav className="d-tabs2" aria-label="Secciones">
+              {tabs.map((t) => (
+                <button
+                  key={t.id}
+                  className={t.id === screen ? "on" : ""}
+                  aria-current={t.id === screen ? "page" : undefined}
+                  onClick={() => setScreen(t.id)}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </nav>
+            <div className="d-vercomo" role="group" aria-label="Ver como">
+              <span>Ver como</span>
+              <div className="d-seg">
+                {(Object.keys(DASH) as ViewRole[]).map((r) => (
+                  <button key={r} className={r === view ? "on" : ""} aria-pressed={r === view} onClick={() => goDash(r)}>
+                    {ROLE_LABEL[r]}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+        {screen === "entrar" && <Entrar demo={demo} set={set} next={next} />}
         {screen === "simular" && <Simular next={next} />}
         {screen === "aceptar" && <Aceptar demo={demo} set={set} next={next} />}
         {screen === "financiar" && (
           <Financiar demo={demo} set={set} next={next} goChain={goChain} canSignReal={canSignReal} />
         )}
-        {screen === "tablero" && <Tablero demo={demo} next={next} />}
-        {screen === "pagos" && <Pagos demo={demo} set={set} next={next} />}
+        {screen === "tablero" && <Tablero demo={demo} next={next} view={view} goEnd={() => setScreen("vuelve")} />}
+        {screen === "pagos" && <Pagos demo={demo} set={set} next={next} view={view} />}
         {screen === "impago" && <Impago set={set} next={next} />}
         {screen === "liquidar" && <Liquidar demo={demo} set={set} next={next} />}
         {screen === "vuelve" && <Vuelve set={set} reset={reset} />}
         {screen === "inmo" && <Inmo />}
       </div>
-      <nav className="d-guion" aria-label="Guion de la demo">
-        <button className="d-btn d-bb d-chico" onClick={prev} disabled={idx === 0}>Atrás</button>
-        <ol>
-          {SCREENS.map((s) => (
-            <li key={s.id}>
-              <button
-                className={s.id === screen ? "on" : ""}
-                aria-current={s.id === screen ? "step" : undefined}
-                onClick={() => setScreen(s.id)}
-                title={s.title}
-              >
-                {s.n}
-                <span>{s.title}</span>
-              </button>
-            </li>
-          ))}
-        </ol>
-        <button className="d-btn d-bt d-chico" onClick={next} disabled={idx === SCREENS.length - 1}>Siguiente</button>
-      </nav>
-    </>
+      {onboarding ? (
+        <nav className="d-guion" aria-label="Pasos para empezar">
+          <button className="d-btn d-bb d-chico" onClick={prev} disabled={stepIdx <= 0}>Atrás</button>
+          <ol>
+            {steps.map((t, k) => (
+              <li key={t.id}>
+                <button
+                  className={t.id === screen ? "on" : ""}
+                  aria-current={t.id === screen ? "step" : undefined}
+                  disabled={k > 0 && !demo.role}
+                  onClick={() => setScreen(t.id)}
+                  title={t.label}
+                >
+                  {k + 1}
+                  <span>{t.label}</span>
+                </button>
+              </li>
+            ))}
+          </ol>
+          <span className="d-n">Paso {Math.max(1, stepIdx + 1)} de {steps.length}</span>
+        </nav>
+      ) : (
+        <nav className="d-guion" aria-label="Demo">
+          <span className="d-n">Tablero de {ROLE_LABEL[view].toLowerCase()} · datos de ejemplo</span>
+          <button className="d-btn d-bb d-chico" onClick={reset}>Empezar de nuevo</button>
+        </nav>
+      )}
+    </PeopleCtx.Provider>
   );
 }

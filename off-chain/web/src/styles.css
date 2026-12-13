@@ -332,3 +332,56 @@ body { font-size: 17px; }
 .d-sim-res .d-btn:disabled { opacity: .45; cursor: not-allowed; }
 @media (max-width: 760px) { .d-sim2 { grid-template-columns: 1fr; gap: 18px; } }
 .d-pad.d-ancho { max-width: none; } .d-ancho .d-cartas .d-carta { height: 300px; }
+
+/* Tablero por rol: pestañas y «Ver como» */
+.d-panel { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 12px 32px; border-bottom: 1px solid var(--d-linea); background: #FCFAF6; }
+.d-tabs2 { display: flex; gap: 6px; flex-wrap: wrap; }
+.d-tabs2 button { all: unset; cursor: pointer; padding: 8px 14px; border-radius: 99px; font-weight: 700; font-size: 15px; color: var(--d-t2); }
+.d-tabs2 button:hover { background: var(--d-crema); }
+.d-tabs2 button.on { background: var(--d-t); color: #fff; }
+.d-tabs2 button:focus-visible { outline: 3px solid var(--d-arena); outline-offset: 2px; }
+.d-vercomo { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--d-t3); font-weight: 600; }
+.d-vercomo select { font: 600 15px "Figtree", system-ui, sans-serif; border: 1.5px solid #D3CDC3; border-radius: 10px; padding: 6px 10px; background: #fff; color: var(--d-tinta); }
+.d-guion button:disabled { opacity: .4; cursor: not-allowed; }
+.d-nombre { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 6px; }
+.d-nombre input { font: 700 20px "Figtree", system-ui, sans-serif; border: 1.5px solid #D3CDC3; border-radius: 12px; padding: 12px 14px; color: var(--d-tinta); }
+.d-nombre input:focus { outline: 0; border-color: var(--d-t); box-shadow: 0 0 0 3px var(--d-t-c); }
+@media (max-width: 760px) { .d-panel { padding: 10px 16px; } }
+
+/* 3C · Las dos llaves y la firma */
+.d-llaves { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 12px 0 16px; }
+.d-llave { border: 2px dashed #D3CDC3; border-radius: 18px; padding: 22px 16px; display: flex; flex-direction: column; align-items: center; gap: 6px; color: #BDB5AA; transition: all .4s; }
+.d-llave b { font-size: 19px; color: var(--d-t3); }
+.d-llave span { font-size: 14px; }
+.d-llave.on { border: 2px solid var(--d-t); background: var(--d-t-c); color: var(--d-t); }
+.d-llave.on b { color: var(--d-t); }
+.d-firma .d-flex { flex-wrap: wrap; }
+.d-firma > .d-n { margin-top: 8px; }
+.d-link { all: unset; cursor: pointer; color: var(--d-t); font-weight: 700; text-decoration: underline; }
+/* 4D · Comprobante del depósito */
+.d-ticket-wrap { display: flex; flex-direction: column; align-items: center; text-align: left; }
+.d-ticket { position: relative; width: min(420px, 100%); background: #fff; border-radius: 16px; padding: 22px 24px 16px; box-shadow: 0 0 0 1px var(--d-linea), 0 10px 30px rgba(17,20,18,.08); margin-top: 8px; }
+.d-ticket::before, .d-ticket::after { content: ""; position: absolute; top: 58%; width: 18px; height: 18px; border-radius: 50%; background: var(--d-crema); }
+.d-ticket::before { left: -9px; } .d-ticket::after { right: -9px; }
+.d-ticket-marca { display: flex; align-items: center; gap: 6px; color: var(--d-t); font-size: 18px; }
+.d-ticket-monto { font: 800 56px/1 "Figtree", system-ui, sans-serif; color: var(--d-t); margin-top: 14px; }
+.d-ticket-monto small { font-size: 20px; color: var(--d-t2); margin-right: 8px; }
+.d-ticket-pie { display: flex; justify-content: space-between; align-items: center; border-top: 2px dashed var(--d-linea); margin-top: 10px; padding-top: 12px; }
+.d-ticket-pie code { color: var(--d-t3); font-size: 14px; }
+.d-ticket-wrap > .d-btn { width: min(420px, 100%); }
+@media (max-width: 760px) { .d-llaves { grid-template-columns: 1fr 1fr; gap: 8px; } }
+
+/* Línea de tiempo sutil del contrato (en el tablero) */
+.d-linea { margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--d-linea); }
+.d-linea-barra { position: relative; height: 6px; border-radius: 9px; background: var(--d-linea); }
+.d-linea-barra i { position: absolute; inset: 0 auto 0 0; border-radius: 9px; background: var(--d-t); }
+.d-linea-barra b { position: absolute; top: 50%; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 3px var(--d-t); transform: translate(-50%, -50%); }
+.d-linea-et { display: flex; justify-content: space-between; font-size: 13px; color: var(--d-t3); margin: 8px 0 6px; }
+.d-linea .d-link { font-size: 15px; }
+.d-seg { display: inline-flex; background: var(--d-crema); border-radius: 99px; padding: 3px; gap: 2px; }
+.d-seg button { all: unset; cursor: pointer; padding: 6px 12px; border-radius: 99px; font-size: 14px; font-weight: 700; color: var(--d-t2); }
+.d-seg button.on { background: #fff; color: var(--d-tinta); box-shadow: 0 1px 3px rgba(17,20,18,.15); }
+.d-seg button:focus-visible { outline: 3px solid var(--d-arena); outline-offset: 1px; }
+.d-ahorro { background: var(--d-t-c); color: var(--d-t-o); border-radius: 99px; padding: 3px 10px; font-size: 13.5px; font-weight: 600; } .d-ahorro b { font-weight: 800; }
+.d-ahorro { white-space: nowrap; }
+.d-barra .d-ahorro b { display: inline; color: var(--d-t); }
