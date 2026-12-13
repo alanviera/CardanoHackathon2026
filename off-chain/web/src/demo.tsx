@@ -720,6 +720,7 @@ function Pagos({ demo, set, next, view }: { demo: Demo; set: (d: Partial<Demo>) 
     : { cad: "Esperando depósito al dueño", ent: "Cobrado por el dueño" };
   const due = demo.months.findIndex((m) => m === "pen");
   const ok = !demo.months.includes("imp");
+  const impagos = demo.months.filter((m) => m === "imp").length;
   function pay() {
     if (due < 0) return;
     const m = demo.months.map((s, k): MonthState => {
@@ -735,6 +736,23 @@ function Pagos({ demo, set, next, view }: { demo: Demo; set: (d: Partial<Demo>) 
       <div className="d-flex d-between">
         <h1 className="d-h d-h-sm">{tenant ? "Tus pagos" : `Pagos de ${people.tenant}`} · 2026/27</h1>
         <span className={`d-tag ${ok ? "d-tag-ok" : "d-tag-imp"}`}>{ok ? "Al día" : "Con impagos"}</span>
+      </div>
+      <div className="d-pago-res">
+        <div>
+          <span>Mes actual</span>
+          <b className="d-cap">{due >= 0 ? MONTHS_LONG[due] : "—"}</b>
+          <small>{due >= 0 ? "vence el 10" : "sin pagos pendientes"}</small>
+        </div>
+        <div>
+          <span>Monto del mes</span>
+          <b>{usd(RENT)} tUSD</b>
+          <small>alquiler del Depto 4.º B</small>
+        </div>
+        <div className={impagos ? "deuda" : ""}>
+          <span>Deuda pendiente</span>
+          <b>{impagos ? `${usd(impagos * RENT)} tUSD` : "0 tUSD"}</b>
+          <small>{impagos ? `${impagos} ${impagos === 1 ? "mes impago" : "meses impagos"}` : "al día"}</small>
+        </div>
       </div>
       <div className="d-cal">
         {demo.months.map((s, k) => (
@@ -753,7 +771,7 @@ function Pagos({ demo, set, next, view }: { demo: Demo; set: (d: Partial<Demo>) 
       <div className="d-flex d-gap d-mt">
         {tenant && due >= 0 && (
           <button className="d-btn d-bt" onClick={() => setPaying(true)}>
-            Pagar {MONTHS_LONG[due]} · {RENT}
+            Pagar
           </button>
         )}
       </div>
