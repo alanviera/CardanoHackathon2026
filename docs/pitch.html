@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Garantía contractual prefinanciada — Pitch · RidiaDevs</title>
+<style>
+  @page { size: A4; margin: 16mm 15mm; }
+  * { box-sizing: border-box; }
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { font: 11pt/1.5 -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: #1b1a17; margin: 0; }
+  h1 { font-size: 21pt; margin: 0 0 2px; letter-spacing: -.01em; }
+  h2 { font-size: 13pt; margin: 18px 0 6px; color: #9a3412; border-bottom: 2px solid #f2e3d6; padding-bottom: 3px; }
+  h3 { font-size: 11pt; margin: 10px 0 2px; }
+  p { margin: 5px 0; }
+  .sub { color: #6b6761; font-size: 10.5pt; margin: 0 0 2px; }
+  .lede { font-size: 11.5pt; color: #3a3833; }
+  ul { margin: 4px 0 6px; padding-left: 18px; }
+  li { margin: 2px 0; }
+  .cols { display: flex; gap: 16px; }
+  .cols > div { flex: 1; }
+  table { border-collapse: collapse; width: 100%; font-size: 10pt; margin: 6px 0; }
+  th, td { border: 1px solid #e7ddd2; padding: 4px 7px; text-align: left; }
+  th { background: #faf3ec; }
+  .tag { display: inline-block; background: #fef3c7; color: #92400e; font-size: 8.5pt; font-weight: 700; padding: 1px 6px; border-radius: 4px; text-transform: uppercase; letter-spacing: .04em; }
+  .note { background: #faf7f3; border-left: 3px solid #d6c3b0; padding: 7px 10px; font-size: 9.5pt; color: #55514b; margin: 8px 0; }
+  .foot { margin-top: 14px; font-size: 8.5pt; color: #8a857e; border-top: 1px solid #eee; padding-top: 6px; }
+  strong { color: #111; }
+</style>
+</head>
+<body>
+
+<h1>Garantía contractual prefinanciada sobre Cardano</h1>
+<p class="sub"><strong>Equipo RidiaDevs</strong> · Cardano DevX Hackathon 2026 · modelo de negocio <strong>hipotético</strong></p>
+<p class="lede">Una garantía de alquiler que el propio inquilino prefinancia y cuyas reglas se
+cumplen <strong>en la cadena</strong>, no en una app. Devuelve el capital, indemniza al
+beneficiario o lo divide según reglas verificables — con quórum de certificadores,
+ventana de impugnación y árbitro. <strong>Ninguna app puede mover el depósito.</strong></p>
+
+<h2>El problema</h2>
+<p>Para alquilar, el inquilino inmoviliza efectivo o paga un seguro de caución cuyo
+costo no recupera; el propietario enfrenta una ejecución lenta y opaca si hay
+incumplimiento; y las disputas son caras y poco transparentes. La confianza
+descansa en intermediarios, no en reglas verificables.</p>
+
+<h2>La solución</h2>
+<ul>
+  <li><strong>Prefinanciada por el depositante:</strong> el inquilino bloquea <em>sus propios</em> fondos; conserva la titularidad hasta que las reglas decidan.</li>
+  <li><strong>Reglas en la cadena:</strong> depósito, reclamo (2 de 3 certificadores), impugnación, resolución del árbitro, vencimiento y devolución — todo lo decide el validador.</li>
+  <li><strong>La app no custodia:</strong> no tiene ninguna llave; no puede mover el principal fuera de las reglas.</li>
+  <li><strong>UX accesible:</strong> lenguaje llano, una acción por vez, en ES/EN/PT; la billetera y la rampa fiat quedan detrás de una experiencia simple.</li>
+</ul>
+<p>El diferenciador no es el escrow en sí, sino la <strong>combinación</strong> de garantía
+verificable + disputa + trazabilidad + UX accesible.</p>
+
+<div class="cols">
+<div>
+<h2>Modelo de negocio <span class="tag">hipótesis</span></h2>
+<p>Una <strong>tarifa transparente por creación/administración</strong> del acuerdo, conocida
+de antemano. Opcionalmente, un <strong>servicio B2B</strong> para inmobiliarias y entidades
+habilitadas que gestionen carteras de contratos.</p>
+<ul>
+  <li><strong>No</strong> se cobra según a quién se desembolsa (evita incentivos de arbitraje sesgados).</li>
+  <li><strong>No</strong> es seguro de caución ni promete cobertura: es un depósito con reglas verificables.</li>
+  <li>El principal es fijo en unidades nativas (ADA o stablecoin), sin oráculo de precio en el MVP.</li>
+</ul>
+</div>
+<div>
+<h2>Unidad económica <span class="tag">ilustrativa</span></h2>
+<table>
+<tr><th>Supuesto por acuerdo</th><th>Valor ilustrativo</th></tr>
+<tr><td>Garantía típica (3 meses de alquiler)</td><td>≈ USD 1.500</td></tr>
+<tr><td>Tarifa de creación/administración</td><td>1 % ≈ USD 15</td></tr>
+<tr><td>Costo on-chain (fees de red + min-ADA)</td><td>&lt; USD 1</td></tr>
+<tr><td>Margen bruto por acuerdo</td><td>≈ USD 14</td></tr>
+</table>
+<p class="sub">Cifras ilustrativas de supuestos, no demanda comprobada.</p>
+</div>
+</div>
+
+<div class="note">
+<strong>Transparencia:</strong> estas cifras son <strong>supuestos ilustrativos</strong> para explicar
+la mecánica de rentabilidad, no proyecciones ni demanda validada. El tamaño de
+mercado del alquiler en la región es grande pero debe medirse con datos propios;
+no se presenta aquí un TAM como hecho probado.
+</div>
+
+<h2>Por qué Cardano</h2>
+<ul>
+  <li><strong>eUTxO determinista:</strong> el resultado de cada transacción se valida antes de enviarla; las reglas no dependen de la app.</li>
+  <li><strong>Fees bajos y predecibles</strong> y <strong>activos nativos</strong> (ADA y stablecoins nativas) con el mismo validador parametrizado.</li>
+  <li><strong>contracts-library (IOG):</strong> control de pausa del protocolo reutilizado, no reimplementado.</li>
+</ul>
+
+<h2>Camino</h2>
+<table>
+<tr><th>Etapa</th><th>Alcance</th></tr>
+<tr><td><strong>MVP (hoy)</strong></td><td>Validador con depósito, reclamo 2/3, impugnación, resolución, vencimiento y devolución; pruebas adversarias; e2e local; frontend contra preprod; rampa fiat simulada y rotulada.</td></tr>
+<tr><td>P1</td><td>Segundo activo (stablecoin de prueba rotulada), historial de auditoría, billetera embebida, evidencias de ejemplo.</td></tr>
+<tr><td>P2</td><td>Rampas reales (con permisos), revisión jurídica, posible infraestructura para una aseguradora habilitada, auditoría independiente.</td></tr>
+</table>
+
+<h2>Riesgos y límites (honestos)</h2>
+<ul>
+  <li>El monto bloqueado es fijo en unidades nativas; <strong>no</strong> garantiza un valor fiat futuro. Una cláusula de reposición por precio sería un producto posterior con oráculo.</li>
+  <li>La rampa fiat, la identidad y la verificación de impagos del demo son <strong>simuladas y rotuladas</strong>.</li>
+  <li>Habilitación regulatoria, suscripción y acuerdos comerciales requieren revisión jurídica y capital; no se comercializa el MVP como seguro.</li>
+</ul>
+
+<p class="foot">Cardano™ es marca de la Cardano Foundation; proyecto independiente. Demo en red
+de prueba (preprod), sin dinero real. Equipo RidiaDevs — alanviera · RicardoNigrelli.</p>
+
+</body>
+</html>
