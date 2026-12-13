@@ -509,3 +509,20 @@ body { font-size: 17px; }
 .d-acepto i { font-style: normal; width: 16px; height: 16px; border-radius: 4px; border: 1.5px solid #C9C2B6; display: grid; place-items: center; font-size: 11px; line-height: 1; }
 .d-acepto.ok { color: var(--d-verde); }
 .d-acepto.ok i { background: var(--d-verde); border-color: var(--d-verde); color: #fff; }
+
+/* Flotante interactivo */
+.d-reloj-nav { display: flex; align-items: center; gap: 6px; }
+.d-reloj-nav .d-reloj-meses { flex: 1; }
+.d-reloj-paso { all: unset; cursor: pointer; width: 22px; height: 22px; border-radius: 6px; display: grid; place-items: center; font-size: 10px; color: var(--d-t2); }
+.d-reloj-paso:hover:not(:disabled) { background: var(--d-crema); color: var(--d-tinta); }
+.d-reloj-paso:disabled { opacity: .3; cursor: default; }
+.d-reloj-meses button { all: unset; cursor: pointer; position: relative; height: 16px; border-radius: 4px; transition: transform .12s, background .3s; }
+.d-reloj-meses button:hover, .d-reloj-meses button:focus-visible { transform: scaleY(1.35); }
+.d-reloj-meses button:focus-visible { outline: 2px solid var(--d-t); outline-offset: 2px; }
+.d-reloj-meses button.hoy { box-shadow: 0 0 0 2px #fff, 0 0 0 3.5px var(--d-t); }
+.d-reloj-meses .e-pen { background: var(--d-arena); }
+.d-reloj-meses .e-fut { background: #EEEAE3; }
+.d-reloj-tip { position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%) scaleY(.74); white-space: nowrap; background: var(--d-tinta); color: #fff; font-size: 12px; font-weight: 700; padding: 4px 8px; border-radius: 6px; opacity: 0; pointer-events: none; transition: opacity .12s; }
+.d-reloj-meses button:hover .d-reloj-tip, .d-reloj-meses button:focus-visible .d-reloj-tip { opacity: 1; }
+.d-reloj-meses button:hover, .d-reloj-meses button:focus-visible { transform: none; filter: brightness(.88); }
+.d-reloj-tip { transform: translateX(-50%); }

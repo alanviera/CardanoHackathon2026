@@ -967,7 +967,16 @@ function Reloj({ demo, set, onEnd }: { demo: Demo; set: (d: Partial<Demo>) => vo
   const imp = demo.months.includes("imp");
   const done = demo.months.every((m) => m === "ent");
   const now = Math.max(0, demo.months.findIndex((m) => m === "pen" || m === "fut" || m === "imp"));
-  const mes = done ? 12 : now;
+  const mes = done ? 12 : now + 1;
+  // Salta el contrato al mes t (0–11) o al final (12): lo anterior queda pagado.
+  const jump = (t: number) => {
+    setPlay(false);
+    set({
+      closed: "",
+      months: demo.months.map((_, k): MonthState => (t >= 12 || k < t - 1 ? "ent" : k === t - 1 ? "cad" : k === t ? "pen" : "fut")),
+    });
+  };
+  const STATE_TXT: Record<MonthState, string> = { ent: "pagado", cad: "pagado, en camino", pen: "vence ahora", fut: "por venir", imp: "impago" };
   useEffect(() => {
     if (!play) return;
     if (done || imp) { setPlay(false); return; }
@@ -986,14 +995,28 @@ function Reloj({ demo, set, onEnd }: { demo: Demo; set: (d: Partial<Demo>) => vo
         <b>{done ? "Contrato cumplido" : `Mes ${mes} de 12 · ${MONTHS_LONG[Math.min(11, now)]}`}</b>
         <button className="d-reloj-x" onClick={() => setMin(true)} aria-label="Achicar">–</button>
       </div>
-      <div className="d-reloj-meses" aria-hidden="true">
-        {demo.months.map((m, k) => <i key={k} className={`e-${m}`} title={MONTHS[k]} />)}
+      <div className="d-reloj-nav">
+        <button className="d-reloj-paso" onClick={() => jump(Math.max(0, mes - 2))} disabled={mes <= 1} aria-label="Mes anterior">◀</button>
+        <div className="d-reloj-meses" role="group" aria-label="Ir a un mes del contrato">
+          {demo.months.map((m, k) => (
+            <button
+              key={k}
+              className={`e-${m} ${k === now && !done ? "hoy" : ""}`}
+              onClick={() => jump(k)}
+              aria-label={`${MONTHS_LONG[k]}: ${STATE_TXT[m]}`}
+              aria-current={k === now && !done ? "date" : undefined}
+            >
+              <span className="d-reloj-tip">{MONTHS[k]} · {STATE_TXT[m]}</span>
+            </button>
+          ))}
+        </div>
+        <button className="d-reloj-paso" onClick={() => jump(Math.min(12, mes))} disabled={done} aria-label="Mes siguiente">▶</button>
       </div>
       <div className="d-reloj-et"><span>01/12/2026</span><span>primer año</span></div>
       {done ? (
         <button className="d-btn d-bt d-wide" onClick={onEnd}>Ver el cierre</button>
       ) : imp ? (
-        <p className="d-n">Hay un impago: el tiempo se frena hasta resolverlo.</p>
+        <button className="d-btn d-bb d-wide" onClick={() => jump(now)}>Hay un impago · ponerse al día</button>
       ) : (
         <button className="d-btn d-bb d-wide" onClick={() => setPlay((x) => !x)}>
           {play ? "⏸ Pausar" : "▶ Avanzar los meses"}
